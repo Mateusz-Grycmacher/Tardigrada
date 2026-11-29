@@ -65,8 +65,9 @@ class ReportPDF(FPDF):
         quartiles = data.quantile([0.25, 0.75])
         iqr = quartiles[0.75] - quartiles[0.25]
         bin_width = 2 * (iqr / (len(data) ** (1 / 3)))
-        bins_num = (data.max() - data.min()) / bin_width
-        return int(bins_num)
+        if bin_width <= 0:
+            return 1
+        return max(1, int((data.max() - data.min()) / bin_width))
 
     def create_plot(self, kind, class_name, unit=None):
         plot_args = {

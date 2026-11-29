@@ -2,67 +2,12 @@ import os
 import random
 from collections import OrderedDict
 
-import cv2
 import numpy as np
 import torch
 from torchvision.ops import box_iou
 
 seed = 123
 np.random.seed(seed)
-
-
-def scale_rotate(img, keypoints, bboxes, labels, max_angle=360, scale_range=(0.7, 1.0), keypoints_num=7):
-    bboxes = np.array(bboxes)
-    keypoints = np.array(keypoints)
-    angle = np.random.uniform(0, max_angle)
-    scale = np.random.uniform(low=scale_range[0], high=scale_range[1])
-
-    # get rotation matrix
-    h, w = img.shape[:2]
-    c_x, c_y = w // 2, h // 2
-    M = cv2.getRotationMatrix2D((c_x, c_y), angle, scale)
-
-    # rotate image
-    img = cv2.warpAffine(img, M, (w, h))
-    h_rot, w_rot = img.shape[:2]
-
-    # rotate bboxes
-    # add the other corner points
-    xs = bboxes[:, 0::2]
-    xs_flip = np.flip(xs, axis=1)
-    ys = bboxes[:, 1::2]
-    ones = np.ones((xs.shape[0], 4))
-    bboxes = np.concatenate((xs, xs_flip, ys, ys, ones), axis=1).reshape((-1, 3, 4))
-    bboxes = np.round(np.array([np.dot(M, box).T for box in bboxes])).astype(int)
-
-    # calculate new bbox shape
-    bboxes_tr, remove_ind = [], []
-    for i, box in enumerate(bboxes):
-        x1 = np.clip(np.min(box[:, 0]), 0, w_rot)
-        y1 = np.clip(np.min(box[:, 1]), 0, h_rot)
-        x2 = np.clip(np.max(box[:, 0]), 0, w_rot)
-        y2 = np.clip(np.max(box[:, 1]), 0, h_rot)
-
-        if abs(x1 - x2) == 0 or abs(y1 - y2) == 0:
-            remove_ind.append(i)
-            continue
-
-        bboxes_tr.append(np.array([x1, y1, x2, y2]))
-
-    # rotate keypoints, remove redundant labels
-    ones = np.ones((keypoints.shape[0], 1))
-    keypoints = np.concatenate((keypoints, ones), axis=1)
-    keypoints = keypoints.reshape(-1, keypoints_num, 3)
-
-    keypoints_tr, labels_tr = [], []
-    for i in range(len(keypoints)):
-        if i not in remove_ind:
-            keypoints_tr.append(np.dot(M, keypoints[i].T).T)
-            labels_tr.append(labels[int(i / keypoints_num)])
-
-    keypoints_tr = np.round(np.array(keypoints_tr))
-
-    return img, keypoints_tr[:, :, :2], np.array(bboxes_tr), labels_tr
 
 
 def tensor2rgb(img):
@@ -80,7 +25,7 @@ def calc_dist(pt1, pt2, tensor=False):
 
 def calc_dimensions(length_pts, width_pts, scale_ratio, tensor=False):
     if not tensor:
-        width_pts = width_pts.astype(np.uint64)
+        width_pts = np.asarray(width_pts, dtype=np.float64)
 
     right, left = width_pts
     width = calc_dist(left, right, tensor=tensor) * scale_ratio
@@ -95,7 +40,7 @@ def calc_dimensions(length_pts, width_pts, scale_ratio, tensor=False):
 
 
 def assign_prediction2ground_truth(pred_bboxes, targets_bboxes, iou_thresh=0.5):
-    out = np.zeros((targets_bboxes.shape[0])) - 1
+    out = torch.full((targets_bboxes.shape[0],), -1, dtype=torch.long)
     ious = box_iou(pred_bboxes, targets_bboxes)
 
     for i in range(targets_bboxes.shape[0]):
@@ -103,11 +48,8 @@ def assign_prediction2ground_truth(pred_bboxes, targets_bboxes, iou_thresh=0.5):
         row = (torch.div(max_arg, targets_bboxes.shape[0], rounding_mode='floor')).item()
         col = (max_arg - (row * targets_bboxes.shape[0])).item()
 
-        if row in out:
-            continue
-
         if ious[row, col].item() > iou_thresh:
-            out[col] = int(row)
+            out[col] = row
 
         ious[row, :] = 0
         ious[:, col] = 0
@@ -117,8 +59,6 @@ def assign_prediction2ground_truth(pred_bboxes, targets_bboxes, iou_thresh=0.5):
 
 def get_assigned_data(prediction, target):
     idx = assign_prediction2ground_truth(prediction["boxes"], target["boxes"])
-
-    # TODO: check correctness
 
     prediction_assigned = {
         "keypoints": prediction["keypoints"][:, :, :2][idx[idx >= 0], :, :],
@@ -133,29 +73,24 @@ def get_assigned_data(prediction, target):
     return prediction_assigned, target_assigned
 
 
-def calc_oks(predictions, targets, img_sizes):
-    """Calculate object keypoint similarity"""
-    oks_sum = 0
+def calc_oks(predictions, targets, img_sizes, kappa=0.1):
+    """Object keypoint similarity (COCO style, s^2 = box area), averaged over all ground truth keypoints.
+    Missed objects count as 0. img_sizes is kept for compatibility."""
+    oks_sum = 0.0
     total_pts = 0
-    # TODO: define kappa parameters
-    k = torch.tensor([1., 1., 1., 1., 1., 1., 1.])
-    # k = torch.tensor([0.025, 0.072, 0.072, 0.072, 0.025, 0.062, 0.062])
-    for prediction, target, img_size in zip(predictions, targets, img_sizes):
-        if len(prediction["boxes"]) > 0:
-            try:
-                pred, targ = get_assigned_data(prediction, target)
-                ws = torch.abs(targ["boxes"][:, 0] - targ["boxes"][:, 2])
-                hs = torch.abs(targ["boxes"][:, 1] - targ["boxes"][:, 3])
-                scales = (ws * hs) / np.prod(img_size)
-                distances = (pred["keypoints"] - targ["keypoints"]).pow(2).sum(2).sqrt()
-                kappa = torch.stack([k for _ in range(len(scales))])
+    for prediction, target in zip(predictions, targets):
+        total_pts += target["keypoints"][:, :, 0].numel()
+        if len(prediction["boxes"]) == 0 or len(target["boxes"]) == 0:
+            continue
+        pred, targ = get_assigned_data(prediction, target)
+        if len(targ["boxes"]) == 0:
+            continue
+        targ_boxes = targ["boxes"].float()
+        areas = (targ_boxes[:, 2] - targ_boxes[:, 0]).abs() * (targ_boxes[:, 3] - targ_boxes[:, 1]).abs()
+        distances_sq = (pred["keypoints"].float() - targ["keypoints"].float()).pow(2).sum(2)
+        oks_sum += torch.exp(-distances_sq / (2 * areas.unsqueeze(1) * kappa ** 2 + 1e-9)).sum().item()
 
-                oks_sum += torch.exp(-(distances ** 2) / (2 * (scales.unsqueeze(1) ** 2) * (kappa ** 2))).sum()
-                total_pts += target["keypoints"][:, :, 0].numel()
-            except:
-                pass
-
-    return oks_sum / total_pts if total_pts > 0 else 0
+    return oks_sum / total_pts if total_pts > 0 else 0.0
 
 
 def set_reproducibility_params():
@@ -184,33 +119,6 @@ def create_losses_dict():
     losses = OrderedDict({key: [] for key in losses_names})
 
     return losses_names, losses
-
-
-def tile_image(img, side=500, tile_padding=150):
-    h, w, c = img.shape
-    pad = (2 * tile_padding)
-    tile_size = side + pad
-    row_num, col_num = int(np.ceil(h / side)), int(np.ceil(w / side))
-    resize_ratios = (row_num * tile_size / h, col_num * tile_size / w)
-
-    img_resized = cv2.resize(img, (col_num * side, row_num * side))
-    row_centers = np.linspace(tile_padding + (side / 2), row_num * side - tile_padding - (side / 2), num=row_num)
-    col_centers = np.linspace(tile_padding + (side / 2), col_num * side - tile_padding - (side / 2), num=col_num)
-
-    tiles = []
-    for row in range(row_num):
-        tiles_col = []
-        for col in range(col_num):
-            y_min = int(row_centers[row] - (tile_size / 2))
-            y_max = int(row_centers[row] + (tile_size / 2))
-            x_min = int(col_centers[col] - (tile_size / 2))
-            x_max = int(col_centers[col] + (tile_size / 2))
-            img_crop = img_resized[y_min: y_max, x_min: x_max, :]
-
-            tiles_col.append(img_crop)
-        tiles.append(tiles_col)
-
-    return tiles, resize_ratios
 
 
 def random_bbox_crop_roi(bboxes, img_shape, side_len=800):

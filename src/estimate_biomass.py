@@ -69,7 +69,7 @@ def calculate_mass(predicted, scale, img_path, curve_fit_algorithm="quadratic", 
         length, width = calc_dimensions(length_pts, points[-2:], scale_ratio)
         class_name = cfg.INSTANCE_CATEGORY_NAMES[predicted["labels"][i]]
 
-        if length and width != np.nan:
+        if np.isfinite(length) and np.isfinite(width) and width > 0:
             R = length / width
 
             # If the mass of the Echiniscus species is estimated, use different equation
@@ -135,15 +135,15 @@ def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None):
         try:
             img = cv2.imread(str(img_path), 1)
 
-            if image_scale is None:
-                image_scale, _ = read_scale(img, device="cpu")
+            # each image can have a different magnification, so the scale is read per image
+            scale = image_scale if image_scale is not None else read_scale(img, device=cfg.DEVICE)[0]
 
             predicted = inference_params[model_name]["function"](model, img)
 
             out_dict = {
                 "path": str(img_path),
-                "scale_bbox": image_scale["bbox"],
-                "scale_value": image_scale["um"],
+                "scale_bbox": scale["bbox"],
+                "scale_value": scale["um"],
                 "annotations": []
             }
 

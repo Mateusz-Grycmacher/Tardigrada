@@ -65,7 +65,7 @@ def optimizer_to_device(optim, device):
                 set_tensor_device(sub_parameter)
 
 
-def train_one_batch(model, device, imgs, targets, optimizer, scheduler, epoch_losses, losses_names):
+def train_one_batch(model, device, imgs, targets, optimizer, epoch_losses, losses_names):
     loss_dict = model(*send_to_device(imgs, targets, device))
     if cfg.RANDOM_LOSS_WEIGHTS:
         random_weights = F.softmax(torch.randn(len(cfg.LOSS_WEIGHTS)), dim=-1)
@@ -76,12 +76,17 @@ def train_one_batch(model, device, imgs, targets, optimizer, scheduler, epoch_lo
     optimizer.zero_grad()
     loss_total.backward()
     optimizer.step()
-    if scheduler is not None:
-        scheduler.step()
 
     epoch_losses["train_loss_total"].append(float(loss_total.item()))
     for loss_key in losses_names[1: 6]:
         epoch_losses[loss_key].append(float(loss_dict[loss_key.replace("train_", "")].item()))
+
+
+def eval_norm_layers(model):
+    """torchvision detectors return losses only in train mode, keep BatchNorm and Dropout in eval mode"""
+    for module in model.modules():
+        if isinstance(module, (torch.nn.BatchNorm2d, torch.nn.Dropout)):
+            module.eval()
 
 
 def validate(model, device, imgs, targets, epoch_losses, losses_names):
@@ -196,9 +201,11 @@ def train(args):
             model = freeze_layers(model, grad=False)
 
         for i, (imgs, targets) in enumerate(dataloaders["train"]):
-            train_one_batch(model, args.device, imgs, targets, optimizer, scheduler, epoch_losses, losses_names)
+            train_one_batch(model, args.device, imgs, targets, optimizer, epoch_losses, losses_names)
+        scheduler.step()
 
         epoch_mean_val_loss = 0
+        eval_norm_layers(model)
         with torch.no_grad():
             for i, (imgs, targets) in enumerate(dataloaders["val"]):
                 val_loss_total = validate(model, args.device, imgs, targets, epoch_losses, losses_names)

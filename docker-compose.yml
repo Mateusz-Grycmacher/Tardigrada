@@ -16,10 +16,12 @@ services:
 
   processing-cpu:
     <<: *common-processing
+    container_name: tarmass
     profiles: [cpu]
 
   processing-gpu:
     <<: *common-processing
+    container_name: tarmass
     profiles: [gpu]
     deploy:
       resources:

@@ -4,11 +4,11 @@ import torch
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
-REPO_ROOT = "/tarmass" if Path("/.dockerenv").is_file() else "/home/grycek/Desktop/repos/Tardigrada"
-ANNOTATION_FILE_PATH = f"/{REPO_ROOT}/src/keypoints_detector/datasets/train/dataset_537/TardigradaNew_537.json"
-IMAGES_PATH = f"/{REPO_ROOT}/src/keypoints_detector/datasets/train/dataset_537/images"
-RCNN_MODEL_PATH = f"/{REPO_ROOT}/src/keypoints_detector/kpt_rcnn/checkpoints/keypoints_detector_best.pth"
-YOLO_MODEL_PATH = f"/{REPO_ROOT}/src/keypoints_detector/yolo/runs/pose/train/weights/best.pt"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+ANNOTATION_FILE_PATH = str(REPO_ROOT / "src/keypoints_detector/datasets/dataset_537/TardigradaNew_537.json")
+IMAGES_PATH = str(REPO_ROOT / "src/keypoints_detector/datasets/dataset_537/images")
+RCNN_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/kpt_rcnn/checkpoints/keypoints_detector_best.pth")
+YOLO_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/yolo/runs/pose/train/weights/best.pt")
 
 KEYPOINTS = 7
 INSTANCE_CATEGORY_NAMES = ['__background__', 'eutar_bla', 'heter_ech', 'eutar_tra']

@@ -1,6 +1,13 @@
+from functools import lru_cache
+
 import cv2
 import numpy as np
 from easyocr import Reader
+
+
+@lru_cache(maxsize=2)
+def get_reader(gpu=False):
+    return Reader(['en'], gpu=gpu)
 
 
 def change_to_um(text):
@@ -81,15 +88,11 @@ def select_bbox(bboxes, scale_pts, img):
         bbox_center = np.array([round(x + w / 2), round(y + h / 2)])
         return np.power(np.sum((bbox_center - text_center) ** 2), 0.5)
 
-    bboxes = sorted(bboxes, key=calc_dist, reverse=False)
-    for x, y, w, h in bboxes:
-        img = cv2.rectangle(img.copy(), (x, y), (x + w, y + h), (0, 0, 255), 2)
-
-    return bboxes[0]
+    return min(bboxes, key=calc_dist)
 
 
 def read_scale(img, device="cpu", visualize=False):
-    reader = Reader(['en'], gpu=True if device == "gpu" else False)
+    reader = get_reader(gpu=device in ("gpu", "cuda"))
     result = reader.readtext(img,
                              allowlist=["u", "m", "c"] + [str(i) for i in range(10)],
                              slope_ths=5,
@@ -104,6 +107,8 @@ def read_scale(img, device="cpu", visualize=False):
         return {"um": 0, "bbox": []}, img
 
     cnts, bboxes_fit, bboxes, thresh = simple_segmenter(img, result[0][0])
+    if len(bboxes) == 0:
+        return {"um": 0, "bbox": []}, img
 
     scale_value = change_to_um(result[0][1])
     x, y, w, h = select_bbox(bboxes, result[0][0], img)
