@@ -11,7 +11,7 @@ import keypoints_detector.config as cfg
 from keypoints_detector.kpt_rcnn.dataset import create_dataloaders
 from keypoints_detector.kpt_rcnn.model import keypoint_detector, KeypointDetector
 from keypoints_detector.kpt_rcnn.test import test
-from keypoints_detector.kpt_rcnn.train import train_one_batch, validate
+from keypoints_detector.kpt_rcnn.train import eval_norm_layers, train_one_batch, validate
 from keypoints_detector.kpt_rcnn.utils import set_reproducibility_params, create_losses_dict
 
 set_reproducibility_params()
@@ -47,8 +47,9 @@ def check_training_params(config):
         epoch_losses = {key: [] for key in losses_names}
 
         for i, (imgs, targets) in enumerate(dataloaders["train"]):
-            train_one_batch(model, device, imgs, targets, optimizer, None, epoch_losses, losses_names)
+            train_one_batch(model, device, imgs, targets, optimizer, epoch_losses, losses_names)
 
+        eval_norm_layers(model)
         with torch.no_grad():
             for i, (imgs, targets) in enumerate(dataloaders["val"]):
                 validate(model, device, imgs, targets, epoch_losses, losses_names)

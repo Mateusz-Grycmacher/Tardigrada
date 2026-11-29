@@ -5,10 +5,12 @@ from pathlib import Path
 
 import numpy as np
 
+import keypoints_detector.config as cfg
+
 
 def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("-i", "--json_path", default="./images/train/dataset_537/TardigradaNew_537.json", type=Path,
+    parser.add_argument("-i", "--json_path", default=cfg.ANNOTATION_FILE_PATH, type=Path,
                         help="Path to the json annotation file")
     parser.add_argument("-n", "--keypoints_num", default=7, type=int,
                         help="Number of keypoints for an instance")

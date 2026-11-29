@@ -1,4 +1,4 @@
-path: ../keypoints_detector/datasets/train_yolo
+path: ../datasets  # replaced with an absolute path in train.py
 train: autosplit_train.txt
 val: autosplit_val.txt
 test:

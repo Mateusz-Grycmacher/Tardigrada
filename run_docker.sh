@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# usage: ./run_docker.sh [cpu|gpu]
+PROFILE=${1:-cpu}
 xhost +local:docker
-sudo docker-compose --profile cpu up -d
-sudo docker exec -it tarmass bash
+docker compose --profile "$PROFILE" up -d
+docker exec -it tarmass bash

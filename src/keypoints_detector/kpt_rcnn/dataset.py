@@ -57,16 +57,20 @@ class KeypointsDataset(Dataset):
             iscrowd.append(coco_elem["iscrowd"])
 
         if self.transforms:
-            img, bboxes, keypoints = self.augment(img,
-                                                  np.asarray(bboxes),
-                                                  np.asarray(keypoints).reshape(-1, 2))
+            img, bboxes, keypoints, kept = self.augment(img,
+                                                        np.asarray(bboxes),
+                                                        np.asarray(keypoints).reshape(-1, 2))
+            # albumentations can drop boxes, keep the other annotations in sync
+            labels = [labels[i] for i in kept]
+            iscrowd = [iscrowd[i] for i in kept]
+            areas = [(x2 - x1) * (y2 - y1) for x1, y1, x2, y2 in bboxes]
         else:
             keypoints = np.asarray(keypoints).reshape((-1, self.points_num, 2))
             visibility = np.ones((keypoints.shape[0], self.points_num, 1)) * 2
             keypoints = np.concatenate((keypoints, visibility), axis=2)
 
         annotation = {"image_id": torch.tensor([img_id]),
-                      "boxes": torch.as_tensor(np.asarray(bboxes), dtype=torch.int16),
+                      "boxes": torch.as_tensor(np.asarray(bboxes), dtype=torch.float32),
                       "labels": torch.as_tensor(np.asarray(labels), dtype=torch.int64),
                       "area": torch.as_tensor(np.asarray(areas), dtype=torch.float32),
                       "iscrowd": torch.as_tensor(np.asarray(iscrowd), dtype=torch.int64),
@@ -139,7 +143,7 @@ class KeypointsDataset(Dataset):
             keypoints_ = keypoints_[transformed['bboxes_instance']]
 
             if len(transformed['bboxes']) > 0:
-                return transformed["image"], transformed['bboxes'], keypoints_
+                return transformed["image"], transformed['bboxes'], keypoints_, transformed['bboxes_instance']
 
 
 def collate_function(batch):

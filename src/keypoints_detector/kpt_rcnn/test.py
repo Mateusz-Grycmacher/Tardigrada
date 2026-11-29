@@ -32,7 +32,7 @@ def test(model, dataloader_test, device=cfg.DEVICE, tile_detector=False, class_m
         for i, data in enumerate(dataloader_test):
             for img, target in zip(*data):
                 predicted = model(tensor2rgb([img])) if tile_detector else model([img.to(device)])[0]
-                img_sizes.append(img.shape[:2])
+                img_sizes.append(tuple(img.shape[-2:]))
 
                 predicted_dict = prepare_annotation_dict(predicted)
                 predicted_dict["scores"] = predicted["scores"].cpu().detach()
