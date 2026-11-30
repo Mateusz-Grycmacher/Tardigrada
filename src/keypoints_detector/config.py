@@ -5,8 +5,9 @@ import torch
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-ANNOTATION_FILE_PATH = str(REPO_ROOT / "src/keypoints_detector/datasets/dataset_537/TardigradaNew_537.json")
-IMAGES_PATH = str(REPO_ROOT / "src/keypoints_detector/datasets/dataset_537/images")
+ANNOTATION_FILE_PATH = str(REPO_ROOT / "src/keypoints_detector/datasets/dataset_270/Tardigrada_270.json")
+IMAGES_PATH = str(REPO_ROOT / "src/keypoints_detector/datasets/dataset_270/images")
+SPLITS_DIR = str(REPO_ROOT / "src/keypoints_detector/splits")
 RCNN_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/kpt_rcnn/checkpoints/keypoints_detector_best.pth")
 YOLO_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/yolo/runs/pose/train/weights/best.pt")
 
@@ -24,24 +25,33 @@ RANDOM_LOSS_WEIGHTS = False
 CHECKPOINT_SAVE_INTERVAL = 20
 
 # OPTIMIZER
-LEARNING_RATE = 0.001
+LR_PER_IMAGE = 0.02 / 16  # torchvision: 0.02 per 16 images; the learning rate is LR_PER_IMAGE * BATCH_SIZE
 MOMENTUM = 0.9
 DAMPENING = 0.0
 WEIGHT_DECAY = 0.0001
 NESTEROV = False
 # SCHEDULER
-GAMMA = 0.5
-# MILESTONES = [700, 800]
-MILESTONES = []
-EPOCHS = 200
+GAMMA = 0.1
+MILESTONES = [35, 45]
+WARMUP_EPOCHS = 1
+EPOCHS = 50
 # DATALOADERS
-BATCH_SIZE = 1
+BATCH_SIZE = 1  # 6 GB GPU at MIN_SIZE 1024; the learning rate follows it (LR_PER_IMAGE)
 TEST_RATIO = 0.1
 VAL_RATIO = 0.1
 NUM_WORKERS = 10
 TRANSFORM_TRAIN = True
 SHUFFLE_TRAIN = True
+# repeat factor sampling of the train images (as in LVIS), 0 turns it off: an image is repeated
+# max(1, sqrt(REPEAT_THRESH / f)) times, f = fraction of train images with its rarest class (heter_ech: ~2x)
+REPEAT_THRESH = 0.3
 # DATASET
+MIN_SIZE = 1024  # images are resized to this shorter side, objects are small
+MAX_SIZE = 1600
+# objects are ~23-120 px (5-95 %) after resizing, so the torchvision anchors (32-512) are shifted one octave down
+ANCHOR_SIZES = (16, 32, 64, 128, 256)
+ANCHOR_ASPECT_RATIOS = (0.33, 0.5, 1.0, 2.0, 3.0)  # h / w of the objects: 0.31-3.22 (1-99 %)
+# not used by the model, the COCO weights expect the ImageNet normalisation
 DATASET_MEAN = [0.5991888642311096, 0.6207686066627502, 0.6249600052833557]
 DATASET_STD = [0.1923711895942688, 0.19484581053256989, 0.2025023251771927]
 # FREEZE

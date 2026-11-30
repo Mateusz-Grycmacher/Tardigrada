@@ -1,9 +1,13 @@
+import contextlib
+import io
 import os
 import random
 from collections import OrderedDict
 
 import numpy as np
 import torch
+from pycocotools.coco import COCO
+from pycocotools.cocoeval import COCOeval
 from torchvision.ops import box_iou
 
 seed = 123
@@ -93,6 +97,47 @@ def calc_oks(predictions, targets, img_sizes, kappa=0.1):
     return oks_sum / total_pts if total_pts > 0 else 0.0
 
 
+def calc_keypoint_ap(predictions, targets, max_dets=300):
+    """COCO keypoint AP@[.5:.95] and AP@.5, set up like the YOLO pose validation
+    (sigma = 1 / keypoints number, object area = 0.53 * box area), so the two models can be compared."""
+    gt = {"images": [], "annotations": [], "categories": []}
+    detections, labels = [], set()
+    for img_id, (prediction, target) in enumerate(zip(predictions, targets)):
+        gt["images"].append({"id": img_id})
+        for box, label, kpts in zip(target["boxes"].tolist(), target["labels"].tolist(), target["keypoints"].tolist()):
+            w, h = box[2] - box[0], box[3] - box[1]
+            gt["annotations"].append({"id": len(gt["annotations"]) + 1, "image_id": img_id, "category_id": label,
+                                      "bbox": [box[0], box[1], w, h], "area": 0.53 * w * h, "iscrowd": 0,
+                                      "keypoints": [v for x, y, *_ in kpts for v in (x, y, 2)],
+                                      "num_keypoints": len(kpts)})
+            labels.add(label)
+        for label, kpts, score in zip(prediction["labels"].tolist(), prediction["keypoints"].tolist(),
+                                      prediction["scores"].tolist()):
+            detections.append({"image_id": img_id, "category_id": label, "score": score,
+                               "keypoints": [v for x, y, *_ in kpts for v in (x, y, 1)]})
+    if not detections or not gt["annotations"]:
+        return 0.0, 0.0
+    num_kpts = len(gt["annotations"][0]["keypoints"]) // 3
+    gt["categories"] = [{"id": label} for label in sorted(labels | {d["category_id"] for d in detections})]
+
+    with contextlib.redirect_stdout(io.StringIO()):
+        coco_gt = COCO()
+        coco_gt.dataset = gt
+        coco_gt.createIndex()
+        coco_eval = COCOeval(coco_gt, coco_gt.loadRes(detections), "keypoints")
+        coco_eval.params.kpt_oks_sigmas = np.ones(num_kpts) / num_kpts
+        coco_eval.params.maxDets = [max_dets]
+        coco_eval.params.catIds = sorted(labels)
+        coco_eval.evaluate()
+        coco_eval.accumulate()
+
+    precision = coco_eval.eval["precision"][:, :, :, 0, 0]  # IoU thresholds, recall, classes (area: all)
+    valid = precision > -1
+    ap = precision[valid].mean() if valid.any() else 0.0
+    ap_50 = precision[0][valid[0]].mean() if valid[0].any() else 0.0
+    return float(ap), float(ap_50)
+
+
 def set_reproducibility_params():
     os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
     seed = 123
@@ -103,7 +148,8 @@ def set_reproducibility_params():
     torch.cuda.manual_seed_all(seed)
     torch.backends.cudnn.benchmark = False
     torch.backends.cudnn.deterministic = True
-    torch.use_deterministic_algorithms(True, warn_only=True)
+    # no torch.use_deterministic_algorithms: it makes torchvision roi_align fall back to a
+    # torch.compile implementation that runs out of memory on 6 GB GPUs
 
 
 def create_losses_dict():

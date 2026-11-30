@@ -5,20 +5,29 @@ import numpy as np
 import torch
 import torchvision.transforms.functional as func
 from torch import nn
-from torchvision.models.detection import KeypointRCNN
-from torchvision.models.detection import rpn
+from torchvision.models.detection import KeypointRCNN, KeypointRCNN_ResNet50_FPN_Weights
 from torchvision.models.detection.backbone_utils import BackboneWithFPN
-from torchvision.models.resnet import ResNet50_Weights, resnet50
+from torchvision.models.detection.anchor_utils import AnchorGenerator
+from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
+from torchvision.models.detection.keypoint_rcnn import KeypointRCNNPredictor
+from torchvision.models.resnet import resnet50
 from torchvision.ops import nms
+from torchvision.ops.misc import FrozenBatchNorm2d
 from torchvision.ops.feature_pyramid_network import LastLevelMaxPool
 
 import keypoints_detector.config as cfg
 
 
-def resnet_fpn_extractor(backbone):
+def resnet_fpn_extractor(backbone, trainable_layers=3):
     returned_layers = [1, 2, 3, 4]
     return_layers = {f"layer{k}": str(v) for v, k in enumerate(returned_layers)}
     in_channels_list = [(backbone.inplanes // 8) * 2 ** (i - 1) for i in returned_layers]
+
+    # train only the last blocks, as in torchvision
+    trained = ["layer4", "layer3", "layer2", "layer1", "conv1"][:trainable_layers]
+    for name, parameter in backbone.named_parameters():
+        if not name.startswith(tuple(trained)):
+            parameter.requires_grad_(False)
 
     backbone = BackboneWithFPN(backbone,
                                return_layers,
@@ -34,9 +43,7 @@ class KeypointRCNNHeads(nn.Sequential):
         d = []
         next_feature = in_channels
         for out_channels in layers:
-            d.append(nn.Dropout(0.2))
             d.append(nn.Conv2d(next_feature, out_channels, 3, stride=1, padding=1))
-            # d.append(nn.BatchNorm2d(out_channels, eps=1e-05, momentum=0.1, affine=True, track_running_stats=True))
             d.append(nn.ReLU(inplace=True))
             next_feature = out_channels
         super().__init__(*d)
@@ -52,33 +59,47 @@ def keypoint_detector(num_classes=cfg.CLASSES_NUMBER,
                       rpn_score_thresh=cfg.RPN_SCORE_THRESH,
                       box_score_thresh=cfg.BOX_SCORE_THRESH,
                       box_detections_per_img=cfg.DETECTIONS_PER_IMG,
-                      dataset_mean=cfg.DATASET_MEAN,
-                      dataset_std=cfg.DATASET_STD):
-
-    anchor_generator = rpn.AnchorGenerator(sizes=(32, 64, 128, 256, 512),
-                                           aspect_ratios=(0.5, 1.0, 2.0))
-
-    weights, backbone_nn = ResNet50_Weights, resnet50
-    weights_backbone = weights.verify(weights.IMAGENET1K_V2)
-    backbone = backbone_nn(weights=weights_backbone, progress=True, norm_layer=nn.BatchNorm2d)
+                      min_size=cfg.MIN_SIZE,
+                      max_size=cfg.MAX_SIZE,
+                      pretrained=True):
+    """Keypoint R-CNN initialised with the COCO person keypoints weights, with new box and keypoint predictors.
+    BatchNorm is frozen because the batches are small."""
+    backbone = resnet50(weights=None, norm_layer=FrozenBatchNorm2d)
     backbone = resnet_fpn_extractor(backbone)
 
     keypoint_layers = tuple(512 for _ in range(8))
     keypoint_head = KeypointRCNNHeads(backbone.out_channels, keypoint_layers)
 
+    # one size per FPN level (P2-P6)
+    anchor_generator = AnchorGenerator(sizes=tuple((size,) for size in cfg.ANCHOR_SIZES),
+                                       aspect_ratios=(cfg.ANCHOR_ASPECT_RATIOS,) * len(cfg.ANCHOR_SIZES))
+
     model = KeypointRCNN(backbone,
+                         rpn_anchor_generator=anchor_generator,
                          keypoint_head=keypoint_head,
-                         weights=None,
-                         weights_backbone=weights.DEFAULT,
-                         num_classes=num_classes,
-                         num_keypoints=num_keypoints,
+                         num_classes=2,
+                         num_keypoints=17,
                          box_nms_thresh=box_nms_thresh,
                          rpn_score_thresh=rpn_score_thresh,
                          box_score_thresh=box_score_thresh,
-                         rpn_anchor_generator=anchor_generator,
                          box_detections_per_img=box_detections_per_img,
-                         image_mean=dataset_mean,
-                         image_std=dataset_std)
+                         min_size=min_size,
+                         max_size=max_size)
+    if pretrained:
+        state_dict = KeypointRCNN_ResNet50_FPN_Weights.COCO_V1.get_state_dict(progress=True)
+        # COCO has 3 anchors per location; with other aspect ratios the RPN classification and regression
+        # layers keep their random initialisation (the shared RPN conv is still loaded)
+        rpn_predictors = ("rpn.head.cls_logits.weight", "rpn.head.cls_logits.bias",
+                          "rpn.head.bbox_pred.weight", "rpn.head.bbox_pred.bias")
+        own_state = model.state_dict()
+        skipped = [k for k in rpn_predictors if state_dict[k].shape != own_state[k].shape]
+        for k in skipped:
+            del state_dict[k]
+        missing, unexpected = model.load_state_dict(state_dict, strict=False)
+        assert sorted(missing) == sorted(skipped) and not unexpected, (missing, unexpected)
+
+    model.roi_heads.box_predictor = FastRCNNPredictor(model.roi_heads.box_predictor.cls_score.in_features, num_classes)
+    model.roi_heads.keypoint_predictor = KeypointRCNNPredictor(keypoint_layers[-1], num_keypoints)
 
     return model
 
@@ -110,9 +131,10 @@ class KeypointDetector:
     def load_model(self):
         model = keypoint_detector(box_nms_thresh=self.box_nms_thresh,
                                   rpn_score_thresh=self.rpn_score_thresh,
-                                  box_score_thresh=self.box_score_thresh)
+                                  box_score_thresh=self.box_score_thresh,
+                                  pretrained=False)
 
-        checkpoint = torch.load(self.model_path)["model"]
+        checkpoint = torch.load(self.model_path, map_location=self.device)["model"]
         model.load_state_dict(checkpoint)
         model.eval().to(self.device)
 

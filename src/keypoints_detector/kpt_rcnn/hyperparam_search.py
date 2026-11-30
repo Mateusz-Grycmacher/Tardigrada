@@ -37,9 +37,7 @@ def check_training_params(config):
                                 momentum=config["momentum"])
 
     dataloaders = create_dataloaders(images_dir=str(cfg.IMAGES_PATH),
-                                     annotation_file=str(cfg.ANNOTATION_FILE_PATH),
-                                     val_ratio=cfg.VAL_RATIO,
-                                     test_ratio=cfg.TEST_RATIO)
+                                     annotation_file=str(cfg.ANNOTATION_FILE_PATH))
 
     losses_names, _ = create_losses_dict()
     model.train()
@@ -61,9 +59,7 @@ def check_training_params(config):
 def check_inference_params(config):
     model = KeypointDetector(model_path=cfg.RCNN_MODEL_PATH, **config)
     dataloaders = create_dataloaders(images_dir=str(cfg.IMAGES_PATH),
-                                     annotation_file=str(cfg.ANNOTATION_FILE_PATH),
-                                     val_ratio=cfg.VAL_RATIO,
-                                     test_ratio=cfg.TEST_RATIO)
+                                     annotation_file=str(cfg.ANNOTATION_FILE_PATH))
 
     test_results = test(model, dataloaders["test"], cfg.DEVICE, tile_detector=True)[0]
     tune.report(map_50=test_results["map_50"], oks=test_results["oks"])

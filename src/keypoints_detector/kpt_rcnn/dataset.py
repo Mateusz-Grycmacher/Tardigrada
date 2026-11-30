@@ -7,10 +7,11 @@ import numpy as np
 import torch
 import torchvision.transforms.functional as F
 from pycocotools.coco import COCO
-from torch.utils.data import Dataset, DataLoader
+from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 
 import keypoints_detector.config as cfg
 from keypoints_detector.kpt_rcnn.utils import tensor2rgb, random_bbox_crop_roi
+from keypoints_detector.split_dataset import repeat_factors
 
 seed = 123
 random.seed(123)
@@ -81,46 +82,48 @@ class KeypointsDataset(Dataset):
     def set_transforms(self, transforms):
         self.transforms = transforms
 
+    def random_flip(self, img, bboxes, keypoints):
+        """Horizontal and vertical flips. A flip mirrors the body, so the width points (right, left) swap."""
+        bboxes, keypoints = bboxes.astype(np.float64), keypoints.reshape((-1, self.points_num, 2)).astype(np.float64)
+        for axis in (0, 1):  # 0: x, 1: y
+            if random.random() < 0.5:
+                size = img.shape[1 - axis]
+                img = np.flip(img, axis=1 - axis)
+                bboxes[:, [axis, axis + 2]] = size - bboxes[:, [axis + 2, axis]]
+                keypoints[:, :, axis] = size - keypoints[:, :, axis]
+                keypoints[:, [-2, -1]] = keypoints[:, [-1, -2]]
+
+        return np.ascontiguousarray(img), bboxes, keypoints.reshape((-1, 2))
+
     def augment(self, img, bboxes, keypoints):
+        img, bboxes, keypoints = self.random_flip(img, bboxes, keypoints)
         bboxes_instance = [i for i in range(bboxes.shape[0])]
         kpts_instance = [i for i in range(int(keypoints.shape[0] / self.points_num)) for _ in range(self.points_num)]
 
         while True:
+            # mild colour changes only, the darkness of the body separates eutar_bla from eutar_tra
             one_of = [
-                alb.ImageCompression(p=1),
-                alb.Blur(blur_limit=10, p=1),
+                alb.ImageCompression(quality_lower=60, p=1),
+                alb.Blur(blur_limit=3, p=1),
                 alb.GaussNoise(p=1),
-                alb.CLAHE(p=1),
                 alb.FancyPCA(alpha=0.1, p=1),
                 alb.MultiplicativeNoise(multiplier=(0.9, 1.1), p=1)
             ]
             x_min, y_min, x_max, y_max = random_bbox_crop_roi(bboxes, img.shape)
             transforms = [
                 alb.Crop(x_min=x_min, y_min=y_min, x_max=x_max, y_max=y_max, p=0.5),
-                alb.SmallestMaxSize(max_size=800,
+                alb.SmallestMaxSize(max_size=cfg.MIN_SIZE,
                                     interpolation=1),
                 *[alb.RandomRotate90(p=0.25) for _ in range(3)],
                 alb.Affine(interpolation=3,
                            rotate_method="ellipse",
                            p=0.7),
-                alb.RandomShadow(shadow_roi=(0, 0, 1, 1),
-                                 num_shadows_lower=2,
-                                 num_shadows_upper=5,
-                                 shadow_dimension=5,
-                                 p=0.3),
-                alb.RandomSunFlare(flare_roi=(0, 0, 1, 1),
-                                   angle_lower=0,
-                                   angle_upper=1,
-                                   num_flare_circles_lower=2,
-                                   num_flare_circles_upper=6,
-                                   src_radius=200,
-                                   p=0.3),
-                alb.ColorJitter(brightness=(0.5, 1.2),
-                                contrast=(0.2, 1.0),
-                                saturation=(0.2, 1.0),
-                                hue=(-0.5, 0.5),
+                alb.ColorJitter(brightness=0.2,
+                                contrast=0.2,
+                                saturation=(0.7, 1.3),
+                                hue=0.03,
                                 p=0.5),
-                *[alb.OneOf(one_of, p=0.3) for _ in range(3)]
+                alb.OneOf(one_of, p=0.3)
             ]
 
             transform = alb.Compose(transforms,
@@ -156,6 +159,12 @@ def seed_worker(worker_id):
     random.seed(worker_seed)
 
 
+def read_split(dataset, split_file):
+    """Indices of the images listed in a split file."""
+    names = set(Path(split_file).read_text().splitlines())
+    return [i for i, img_id in enumerate(dataset.ids) if dataset.coco.imgs[img_id]["file_name"] in names]
+
+
 def create_dataloaders(
         images_dir=cfg.IMAGES_PATH,
         annotation_file=cfg.ANNOTATION_FILE_PATH,
@@ -165,28 +174,22 @@ def create_dataloaders(
         shuffle_train=cfg.SHUFFLE_TRAIN,
         shuffle_val=False,
         shuffle_test=False,
-        val_ratio=cfg.VAL_RATIO,
-        test_ratio=cfg.TEST_RATIO,
+        splits_dir=cfg.SPLITS_DIR,
         batch_size=cfg.BATCH_SIZE,
         tile=False
 ):
 
     dataset = KeypointsDataset(images_dir=images_dir, annotation_file=annotation_file)
-    total_cnt = dataset.__len__()
-    val_cnt = int(val_ratio * total_cnt)
-    test_cnt = int(test_ratio * total_cnt)
-    train_cnt = total_cnt - val_cnt - test_cnt
     generator = torch.Generator().manual_seed(seed)
+    dataset_train, dataset_val, dataset_test = [
+        torch.utils.data.Subset(dataset, read_split(dataset, Path(splits_dir) / f"{name}.txt"))
+        for name in ("train", "val", "test")
+    ]
 
-    print(f"\nTRAINING IMAGES NUMBER: {train_cnt}\n"
-          f"VALIDATION IMAGES NUMBER: {val_cnt}\n"
-          f"TESTING IMAGES NUMBER: {test_cnt}\n")
+    print(f"\nTRAINING IMAGES NUMBER: {len(dataset_train)}\n"
+          f"VALIDATION IMAGES NUMBER: {len(dataset_val)}\n"
+          f"TESTING IMAGES NUMBER: {len(dataset_test)}\n")
 
-    dataset_train, dataset_val, dataset_test = torch.utils.data.random_split(
-        dataset,
-        (train_cnt, val_cnt, test_cnt),
-        generator=generator
-    )
     datasets = {
         "train": (dataset_train, transform_train, shuffle_train),
         "val": (dataset_val, transform_val, shuffle_val),
@@ -200,10 +203,18 @@ def create_dataloaders(
             subset.dataset = KeypointsDataset(images_dir=images_dir,
                                               annotation_file=annotation_file,
                                               transforms=transform)
+            sampler = None
+            if name == "train" and cfg.REPEAT_THRESH > 0:
+                # oversample the images with rare classes, an epoch has the same number of images
+                image_names = [subset.dataset.coco.imgs[subset.dataset.ids[i]]["file_name"] for i in subset.indices]
+                weights = repeat_factors(image_names, annotation_file=annotation_file)
+                sampler = WeightedRandomSampler(weights, num_samples=len(subset), replacement=True,
+                                                generator=generator)
             dataloaders[name] = DataLoader(dataset=subset,
                                            collate_fn=collate_function,
                                            batch_size=batch_size,
-                                           shuffle=shuffle,
+                                           shuffle=shuffle if sampler is None else False,
+                                           sampler=sampler,
                                            num_workers=cfg.NUM_WORKERS,
                                            worker_init_fn=seed_worker,
                                            generator=generator)
@@ -218,8 +229,6 @@ def get_normalization_params(images_dir=cfg.IMAGES_PATH, annotation_file=cfg.ANN
                                     annotation_file=annotation_file,
                                     transform_train=False,
                                     shuffle_train=False,
-                                    val_ratio=cfg.VAL_RATIO,
-                                    test_ratio=cfg.TEST_RATIO,
                                     batch_size=1)
     mean, std, imgs_num = 0, 0, 0
 
