@@ -16,29 +16,35 @@ class MainWindow(UI):
     def __init__(self):
         super().__init__()
 
+    def run_worker(self, name, function, *args):
+        """Runs a worker function; an error is shown in the logs, and the buttons work again afterwards"""
+        try:
+            function(*args)
+        except Exception as e:
+            logging.exception(f"{name} failed")
+            self.msg_queue.put(f"[Error!] {name} failed: {e}\n")
+        finally:
+            self.stop_flag = True
+            self.stop_proc_threads_flag = False
+
     def inference_worker(self, stop):
         """Runs in self.inference_thread"""
         args = namedtuple("args", ["input_dir", "output_dir"])
         args_parsed = args(self._folder_path_in, self._folder_path_out)
-        run_inference(args_parsed, self.msg_queue, stop, self.inference_model_name)
-        self.stop_flag = True
-        self.stop_proc_threads_flag = False
+        self.run_worker("Inference", run_inference, args_parsed, self.msg_queue, stop, self.inference_model_name)
 
     def calc_mass_worker(self, stop):
         """Runs in self.mass_calc_thread"""
         args = namedtuple("args", ["output_dir"])
         args_parsed = args(self._folder_path_out)
-        run_calc_mass(args_parsed, self.msg_queue, stop, self.spline_interpolation_algorithm)
-        self.stop_flag = True
-        self.stop_proc_threads_flag = False
+        self.run_worker("Mass calculation", run_calc_mass, args_parsed, self.msg_queue, stop,
+                        self.spline_interpolation_algorithm)
 
     def report_worker(self, stop):
         """Runs in self.report_thread"""
         args = namedtuple("args", ["input_dir", "output_dir"])
         args_parsed = args(self._folder_path_in, self._folder_path_out)
-        generate_report(args_parsed, self.icon_path, self.msg_queue, stop)
-        self.stop_flag = True
-        self.stop_proc_threads_flag = False
+        self.run_worker("Report generation", generate_report, args_parsed, self.icon_path, self.msg_queue, stop)
 
 
 if __name__ == "__main__":

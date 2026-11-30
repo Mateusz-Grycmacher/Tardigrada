@@ -49,7 +49,7 @@ class CorrectionTool(QMainWindow):
         if len(self.image_data):
             scale_val = self.image_data["scale_value"]
             if scale_val is not None:
-                self.scaleSpinBox.setValue(scale_val)
+                self.scaleSpinBox.setValue(int(round(scale_val)))  # an integer spin box (newer PyQt5 needs an int)
 
     def check_for_item(self, item_class):
         """Finds an object of the specified type in the list of selected scene items"""
@@ -333,9 +333,12 @@ class CorrectionTool(QMainWindow):
 
     def save_points(self):
         """Save all item changes to the json file corresponding to the current image"""
+        if self.first_image or not self.images_paths:  # no image opened yet
+            return
         img_path = self.images_paths[self.current_image]
-        data_path = img_path.parent / (img_path.stem + ".json")
-        img_data = {"path": str(img_path)}
+        data_path = self.labels_path(img_path)
+        # the mass calculation needs the scale keys also when the image has no scale
+        img_data = {"path": str(img_path), "scale_value": self.image_data.get("scale_value") or 0.0, "scale_bbox": []}
         category_list = list(self.category_names.values())
         annotations = []
 
@@ -428,19 +431,28 @@ class CorrectionTool(QMainWindow):
         :return: QtGui.QColor
         """
         colour = QtGui.QColor()
-        colour.setRgb(*self.palette[randint(0, len(self.palette))])
+        colour.setRgb(*self.palette[randint(0, len(self.palette) - 1)])
         return colour
+
+    def labels_path(self, img_path):
+        """The json file with the objects of an image: in the save directory, where the inference writes it and the
+        mass calculation reads it (in the image directory if no save directory is chosen)"""
+        out_dir = getattr(self, "_folder_path_out", None)
+        return (out_dir if out_dir else img_path.parent) / (img_path.stem + ".json")
 
     def create_img_objects(self, img_path):
         """
         Download json file associated with passed image path and create and draw file objects
         :param img_path: Path
         """
-        data_path = img_path.parent / (img_path.stem + ".json")
+        data_path = self.labels_path(img_path)
         random.seed(self.current_image)
         try:
             self.image_data = ujson.load(data_path.open("rb"))
-            self.create_scale(self.image_data["scale_bbox"])
+            if len(self.image_data.get("scale_bbox") or []) == 4:
+                self.create_scale(self.image_data["scale_bbox"])
+            else:  # the scale was not found: the tardigrades can still be corrected, the scale added
+                self.msg_queue.put(f"No scale in {data_path}, add it with 'Create instance'.\n")
             category_list = list(self.category_names.values())
             for i, annot in enumerate(self.image_data["annotations"]):
                 self.create_tardigrade(category_list[annot["label"] - 1], annot["bbox"], annot["keypoints"], i)
@@ -448,7 +460,7 @@ class CorrectionTool(QMainWindow):
         except Exception as e:
             import traceback
             print(traceback.print_exc())
-            self.image_data = {"path": data_path, "scale_value": 0.0, "scale_box": [], "annotations": []}
+            self.image_data = {"path": str(img_path), "scale_value": 0.0, "scale_bbox": [], "annotations": []}
             self.msg_queue.put(f"Loading labels from file {data_path} failed.\n")
 
     def get_shifted_position(self, obj):

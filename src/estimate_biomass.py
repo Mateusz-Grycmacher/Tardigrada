@@ -184,11 +184,15 @@ def run_calc_mass(args, queue, stop, curve_fit_algorithm="quadratic"):
             queue.put("Processing stopped.\n")
             break
 
-        annotation_dict = ujson.load(json_path.open("r"))
-        img_path = Path(annotation_dict["path"])
+        try:
+            annotation_dict = ujson.load(json_path.open("r"))
+            img_path = Path(annotation_dict["path"])
+        except Exception as e:  # not a file of the inference (or broken): skip it
+            log_error_and_queue(queue, f"[Error!] Skipping {json_path}: {e}")
+            continue
         image_scale = {
-            "um": annotation_dict["scale_value"],
-            "bbox": annotation_dict["scale_bbox"]
+            "um": annotation_dict.get("scale_value") or 0.0,
+            "bbox": annotation_dict.get("scale_bbox") or []
         }
         predicted = {"keypoints": [], "bboxes": [], "labels": []}
 

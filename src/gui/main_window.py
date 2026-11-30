@@ -105,16 +105,21 @@ class UI(CorrectionTool):
 
     def select_folder_in(self):
         """Add images paths to the list and the application widget, show selected image"""
-        self.images_paths = []
-        self.imagesListWidget.clear()
         path = "" if self._folder_path_in is None else self._folder_path_in
         if path == "" and self._folder_path_out is not None:
             path = self._folder_path_out
-        self._folder_path_in = Path(QFileDialog.getExistingDirectory(self, "Choose input directory", str(path),
-                                                                     QFileDialog.ShowDirsOnly))
+        folder = QFileDialog.getExistingDirectory(self, "Choose input directory", str(path), QFileDialog.ShowDirsOnly)
+        if not folder:  # cancelled: keep the previous directory
+            return
+        if self.auto_save:
+            self.save_points()  # the image opened in the previous directory
+        self.images_paths = []
+        self.imagesListWidget.clear()
+        self._folder_path_in = Path(folder)
+        self.first_image = True
         images_extensions = ("png", "tif", "jpg", "jpeg")
         for ext in images_extensions:
-            ext_paths = list(self._folder_path_in.glob(f"*.{ext}"))
+            ext_paths = sorted(self._folder_path_in.glob(f"*.{ext}"))
             self.images_paths.extend(ext_paths)
             for pth in ext_paths:
                 self.imagesListWidget.addItem(str(pth))
@@ -124,8 +129,9 @@ class UI(CorrectionTool):
         path = "" if self._folder_path_out is None else self._folder_path_out
         if path == "" and self._folder_path_in is not None:
             path = self._folder_path_in
-        self._folder_path_out = Path(QFileDialog.getExistingDirectory(self, "Choose output directory", str(path),
-                                                                      QFileDialog.ShowDirsOnly))
+        folder = QFileDialog.getExistingDirectory(self, "Choose output directory", str(path), QFileDialog.ShowDirsOnly)
+        if folder:  # cancelled: keep the previous directory
+            self._folder_path_out = Path(folder)
 
     def check_folders(self):
         """
