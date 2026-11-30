@@ -132,6 +132,13 @@ python kpt_rcnn/benchmark_onnx.py --threads 4        # the same for Keypoint R-C
 - The exports are FP32: FP16 halves the file size, but on the CPU it was slower and changed the Keypoint R-CNN keypoints by a few pixels.
 - On a Ryzen 7 5800H, ONNX Runtime was about 10 % (YOLOv8m-pose) to 30 % (one Keypoint R-CNN pass) faster than PyTorch. On a slow CPU the model size matters much more: with 4 threads a 4:3 photo took about 760 ms with YOLOv8m-pose at 1280, 320 ms with YOLOv8s-pose and 120 ms with YOLOv8n-pose (YOLO26 has n/s/m/l/x sizes as well), while Keypoint R-CNN with tiling runs about 13 passes of ResNet-50 per photo.
 
+## Tests
+```bash
+python -m pytest tests          # from the repository root, in the training environment
+```
+
+The unit tests use synthetic tardigrades with known geometry (`tests/synthetic.py`): the evaluation metrics, the top-down crops and heatmap decoding of HRNet, the length / width / biomass calculation (including the axis order fix), the scale text parsing, the split and the oversampling of the rare class, the Keypoint R-CNN utilities and model, the ONNX sessions and the YOLO dataset lists. Tests that need something more are skipped without it: the dataset (split, YOLO lists), EasyOCR (the whole scale reading on 3 photos) and PyQt5 with QtWebEngine (the application window, offscreen).
+
 ## Hyperparameter search
 Ray Tune search over training parameters (`--search_mode training`) or inference thresholds (`--search_mode inference`):
 
