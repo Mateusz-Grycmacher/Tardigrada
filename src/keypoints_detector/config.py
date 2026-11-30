@@ -10,6 +10,9 @@ IMAGES_PATH = str(REPO_ROOT / "src/keypoints_detector/datasets/dataset_270/image
 SPLITS_DIR = str(REPO_ROOT / "src/keypoints_detector/splits")
 RCNN_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/kpt_rcnn/checkpoints/keypoints_detector_best.pth")
 YOLO_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/yolo/runs/pose/train/weights/best.pt")
+# YOLO + HRNet: the detector of the boxes (yolo/train.py -m yolov8l-pose -n roi) and the top-down keypoint model
+ROI_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/yolo/runs/pose/roi/weights/best.pt")
+HRNET_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/hrnet/checkpoints/hrnet_best.pth")
 # without a GPU the app runs the .onnx file next to the weights (export_onnx.py) with onnxruntime, when it exists
 USE_ONNX = True
 

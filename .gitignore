@@ -28,3 +28,5 @@ src/keypoints_detector/yolo/runs/
 
 !images/*
 !src/gui/icons.zip
+src/keypoints_detector/hrnet/work_dirs/
+src/keypoints_detector/hrnet/checkpoints/

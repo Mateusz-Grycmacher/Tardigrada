@@ -1,3 +1,4 @@
+from argparse import ArgumentParser
 import shutil
 import tempfile
 from pathlib import Path
@@ -50,15 +51,23 @@ def dataset_yaml():
     return str(out_file)
 
 
-def train():
-    model = YOLO('yolov8m-pose.yaml').load('yolov8m-pose.pt')
+def train(model_name="yolov8m-pose", name="train", **overrides):
+    """yolov8m-pose: the YOLO model of the app (runs/train). yolov8l-pose: the detector of the boxes for HRNet
+    (python train.py -m yolov8l-pose -n roi), the largest one that trains at imgsz 1280 with batch 2 on a 6 GB GPU."""
+    model = YOLO(f"{model_name}.yaml").load(f"{model_name}.pt")
 
-    results = model.train(
+    return model.train(
         data=dataset_yaml(),
         cfg=str(YOLO_DIR / "params.yaml"),
-        project=YOLO_DIR / "runs"  # runs/train, so the weights in runs/pose/train are not overwritten
+        project=YOLO_DIR / "runs",  # runs/<name>, so the weights the app loads (runs/pose/...) are not overwritten
+        name=name,
+        **overrides,
     )
 
 
 if __name__ == "__main__":
-    train()
+    parser = ArgumentParser()
+    parser.add_argument("-m", "--model", default="yolov8m-pose", help="yolov8{n,s,m,l,x}-pose")
+    parser.add_argument("-n", "--name", default="train", help="run name: weights in yolo/runs/<name>/weights")
+    args = parser.parse_args()
+    train(args.model, args.name)
