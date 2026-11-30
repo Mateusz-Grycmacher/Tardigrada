@@ -78,6 +78,17 @@ python hrnet/test.py --split test --boxes roi -m <work_dir>/hrnet_best.onnx
 
 Length, width and biomass are computed by `morphometry.py`, the same code as in the app.
 
+## Comparison and benchmark
+```bash
+cd /tarmass/src/keypoints_detector
+python compare_models.py --split val                    # while choosing the models; --split test once, at the end
+python benchmark.py -n 10                               # GPU, CPU (PyTorch) and CPU (ONNX), all three approaches
+python benchmark.py --threads 4 -b cpu-onnx             # a slower computer
+```
+
+- `compare_models.py` evaluates Keypoint R-CNN (with tiling), YOLO26-pose, YOLO26 + HRNet and HRNet on the true boxes with `metrics.py`, on the predictions of the app, and prints one table per group of tardigrades (all, sizes, crowding); `-o` saves it as Markdown and all metrics as CSV.
+- `benchmark.py` measures each approach as the app runs it: model loading, time per photo (YOLO26 + HRNet also per stage), peak GPU memory and the memory of the process; each combination runs in its own process. `--rcnn / --yolo / --hrnet` benchmark weights from other paths than `config.py`.
+
 ## CPU inference with ONNX Runtime
 Without a GPU the app runs the ONNX export of the model, if it exists next to the weights (`keypoints_detector_best.onnx`, `best.onnx`), with ONNX Runtime on the physical cores (`USE_ONNX` in `config.py`). The export gives the same detections as PyTorch.
 

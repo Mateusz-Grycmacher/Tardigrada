@@ -1,5 +1,7 @@
 """ONNX helpers shared by the YOLO and Keypoint R-CNN exports: graph simplification and onnxruntime CPU
 sessions."""
+import os
+
 import onnx
 import onnxruntime as ort
 import onnxslim
@@ -14,8 +16,10 @@ def simplify(path):
 
 
 def cpu_session(path, threads=None):
-    """onnxruntime session on the CPU with all graph optimizations, one thread per physical core."""
+    """onnxruntime session on the CPU with all graph optimizations, one thread per physical core
+    (or ORT_INTRA_OP_NUM_THREADS, which ultralytics uses for its ONNX sessions as well)."""
     options = ort.SessionOptions()
     options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
-    options.intra_op_num_threads = threads or psutil.cpu_count(logical=False) or 1
+    options.intra_op_num_threads = (threads or int(os.getenv("ORT_INTRA_OP_NUM_THREADS", 0))
+                                    or psutil.cpu_count(logical=False) or 1)
     return ort.InferenceSession(str(path), sess_options=options, providers=["CPUExecutionProvider"])
