@@ -28,3 +28,4 @@ shapely==2.0.6
 onnx==1.17.0
 onnxruntime==1.19.2
 onnxslim==0.1.48
+pytest==8.3.4  # tests/
