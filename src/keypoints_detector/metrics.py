@@ -89,7 +89,8 @@ def biomass(length, width, labels):
 def box_ap(predictions, targets, class_agnostic=False, max_dets=cfg.DETECTIONS_PER_IMG):
     """COCO box AP@[.5:.95] and AP@.5 with up to max_dets detections per image (some photos have more than
     100 objects; torchmetrics 1.6 returns -1 for the AP@[.5:.95] unless 100 is one of its detection limits),
-    the AP@[.5:.95] of each class and of each object size in SIZE_BINS (-1 when there are no objects)."""
+    the AP@[.5:.95] of each class, and the AP@[.5:.95] and AP@.5 of each object size in SIZE_BINS
+    (-1 when there are no objects)."""
     predictions = [to_numpy(p) for p in predictions]
     targets = [to_numpy(t) for t in targets]
     label = (lambda labels: np.ones_like(labels)) if class_agnostic else (lambda labels: labels)
@@ -108,7 +109,7 @@ def box_ap(predictions, targets, class_agnostic=False, max_dets=cfg.DETECTIONS_P
     class_ids = [1] if class_agnostic else list(range(1, len(CLASS_NAMES) + 1))
     gt["categories"] = [{"id": c} for c in class_ids]
     if not gt["annotations"] or not detections:
-        return 0.0, 0.0, [0.0] * len(class_ids), [0.0] * len(SIZE_BINS)
+        return 0.0, 0.0, [0.0] * len(class_ids), [0.0] * len(SIZE_BINS), [0.0] * len(SIZE_BINS)
 
     with contextlib.redirect_stdout(io.StringIO()):
         coco_gt = COCO()
@@ -126,137 +127,170 @@ def box_ap(predictions, targets, class_agnostic=False, max_dets=cfg.DETECTIONS_P
     mean = lambda p: float(p[p > -1].mean()) if (p > -1).any() else -1.0
     return (mean(precision[..., 0]), mean(precision[0, ..., 0]),
             [mean(precision[:, :, k, 0]) for k in range(len(class_ids))],
-            [mean(precision[..., a]) for a in range(1, len(SIZE_BINS) + 1)])
+            [mean(precision[..., a]) for a in range(1, len(SIZE_BINS) + 1)],
+            [mean(precision[0, ..., a]) for a in range(1, len(SIZE_BINS) + 1)])
 
 
 def f1(precision, recall):
     return 2 * precision * recall / (precision + recall) if precision + recall > 0 else 0.0
 
 
-def evaluate(predictions, targets, score_thresh, iou_thresh=0.5):
-    """Detection AP over all scores; everything else at the operating point of the app (scores >= score_thresh)."""
-    predictions = [to_numpy(p) for p in predictions]
-    targets = [to_numpy(t) for t in targets]
-    results = {}
-    results["det_ap"], results["det_ap50"], _, ap_per_size = box_ap(predictions, targets, class_agnostic=True)
-    for size, ap in zip(SIZE_BINS, ap_per_size):
-        results[f"det_ap_{size}"] = ap
+def box_size(boxes):
+    """sqrt of the box area: the object size used by SIZE_BINS."""
+    boxes = np.asarray(boxes, dtype=np.float64).reshape(-1, 4)
+    return np.sqrt(np.abs((boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])))
 
+
+def operating_point_metrics(objects, unmatched_pred_size, image_counts, in_bin=lambda size: np.ones(len(size), bool)):
+    """Metrics at the score threshold for the objects whose size is in the bin: matched pairs and missed objects by
+    the true size, false detections by their own size (as COCO does), counts per photo of the objects in the bin."""
     n_classes = len(CLASS_NAMES)
-    confusion = np.zeros((n_classes, n_classes), dtype=int)  # rows: true class, columns: predicted class
-    tp = fp = fn = 0
-    kpt_err, kpt_err_norm, sizes_true, sizes_pred, size_labels = [], [], [], [], []
-    count_err, count_err_class = [], []
-    gt_size, gt_found, matched_size, matched_correct = [], [], [], []  # for the metrics per object size
-    for prediction, target in zip(predictions, targets):
-        keep = prediction["scores"] >= score_thresh
-        prediction = {key: val[keep] for key, val in prediction.items()}
-        pred_idx, target_idx = match(prediction, target, iou_thresh)
-        tp += len(pred_idx)
-        fp += len(prediction["boxes"]) - len(pred_idx)
-        fn += len(target["boxes"]) - len(target_idx)
-
-        pred_labels, true_labels = prediction["labels"].astype(int), target["labels"].astype(int)
-        np.add.at(confusion, (true_labels[target_idx] - 1, pred_labels[pred_idx] - 1), 1)
-        boxes = target["boxes"].reshape(-1, 4).astype(np.float64)
-        size = np.sqrt(np.abs((boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])))
-        found = np.zeros(len(size), dtype=bool)
-        found[target_idx] = True
-        gt_size.append(size)
-        gt_found.append(found)
-        matched_size.append(size[target_idx])
-        matched_correct.append(true_labels[target_idx] == pred_labels[pred_idx])
-        count_err.append(len(prediction["boxes"]) - len(target["boxes"]))
-        count_err_class.append([np.sum(pred_labels == c) - np.sum(true_labels == c) for c in range(1, n_classes + 1)])
-
-        if len(pred_idx):
-            pred_kpts = prediction["keypoints"][pred_idx, :, :2].astype(np.float64)
-            true_kpts = target["keypoints"][target_idx, :, :2].astype(np.float64)
-            boxes = target["boxes"][target_idx].astype(np.float64)
-            diagonal = np.hypot(boxes[:, 2] - boxes[:, 0], boxes[:, 3] - boxes[:, 1])
-            err = np.linalg.norm(pred_kpts - true_kpts, axis=2)  # (matches, keypoints)
-            kpt_err.append(err)
-            kpt_err_norm.append(err / np.maximum(diagonal[:, None], 1e-9))
-            sizes_pred.append(np.stack(body_size(pred_kpts), axis=1))
-            sizes_true.append(np.stack(body_size(true_kpts), axis=1))
-            size_labels.append(true_labels[target_idx])  # the true class, to isolate the geometry
-
+    found = objects["found"] & in_bin(objects["size"])
+    missed = ~objects["found"] & in_bin(objects["size"])
+    tp, fn = int(found.sum()), int(missed.sum())
+    fp = int(in_bin(unmatched_pred_size).sum())
     precision = tp / (tp + fp) if tp + fp else 0.0
     recall = tp / (tp + fn) if tp + fn else 0.0
-    results.update(det_precision=precision, det_recall=recall, det_f1=f1(precision, recall),
-                   det_tp=tp, det_fp=fp, det_fn=fn)
+    results = {"n_objects": tp + fn, "det_precision": precision, "det_recall": recall, "det_f1": f1(precision, recall),
+               "det_tp": tp, "det_fp": fp, "det_fn": fn}
 
+    confusion = np.zeros((n_classes, n_classes), dtype=int)  # rows: true class, columns: predicted class
+    np.add.at(confusion, (objects["true_label"][found] - 1, objects["pred_label"][found] - 1), 1)
     results["cls_confusion"] = confusion.tolist()
-    results["cls_accuracy"] = float(np.trace(confusion) / confusion.sum()) if confusion.sum() else 0.0
+    results["cls_accuracy"] = float(np.trace(confusion) / confusion.sum()) if confusion.sum() else float("nan")
     class_f1 = []
     for c, name in enumerate(CLASS_NAMES):
+        if confusion[c, :].sum() == 0 and confusion[:, c].sum() == 0:  # the class is not in this group of objects
+            results[f"cls_precision_{name}"] = results[f"cls_recall_{name}"] = results[f"cls_f1_{name}"] = float("nan")
+            continue
         cls_precision = confusion[c, c] / confusion[:, c].sum() if confusion[:, c].sum() else 0.0
         cls_recall = confusion[c, c] / confusion[c, :].sum() if confusion[c, :].sum() else 0.0
         class_f1.append(f1(cls_precision, cls_recall))
         results[f"cls_precision_{name}"], results[f"cls_recall_{name}"] = float(cls_precision), float(cls_recall)
         results[f"cls_f1_{name}"] = class_f1[-1]
-    results["cls_macro_f1"] = float(np.mean(class_f1))
+    results["cls_macro_f1"] = float(np.mean(class_f1)) if class_f1 else float("nan")
 
-    if kpt_err:
-        err, err_norm = np.concatenate(kpt_err), np.concatenate(kpt_err_norm)
+    if found.any():
+        err, err_norm = objects["kpt_err"][found], objects["kpt_err_norm"][found]
         results.update(kpt_err_px=float(err.mean()), kpt_err_norm=float(err_norm.mean()),
                        kpt_pck_05=float((err_norm < 0.05).mean()), kpt_pck_10=float((err_norm < 0.1).mean()),
                        kpt_err_norm_per_kpt=err_norm.mean(axis=0).tolist(),
                        kpt_pck_10_per_kpt=(err_norm < 0.1).mean(axis=0).tolist())
-        true, pred, labels = np.concatenate(sizes_true), np.concatenate(sizes_pred), np.concatenate(size_labels)
-        mass_true, mass_pred = biomass(*true.T, labels), biomass(*pred.T, labels)
-        ape = lambda p, t: np.abs(p - t) / np.maximum(np.abs(t), 1e-9)
-        for name, p, t in (("length", pred[:, 0], true[:, 0]), ("width", pred[:, 1], true[:, 1]),
-                           ("mass", mass_pred, mass_true)):
-            results[f"{name}_mape"] = float(ape(p, t).mean())
-            results[f"{name}_mdape"] = float(np.median(ape(p, t)))
-            results[f"{name}_bias"] = float(np.mean((p - t) / np.maximum(np.abs(t), 1e-9)))
+        for name in ("length", "width", "mass"):
+            pred, true = objects[f"{name}_pred"][found], objects[f"{name}_true"][found]
+            relative = (pred - true) / np.maximum(np.abs(true), 1e-9)
+            results[f"{name}_mape"] = float(np.abs(relative).mean())
+            results[f"{name}_mdape"] = float(np.median(np.abs(relative)))
+            results[f"{name}_bias"] = float(relative.mean())
 
-    # does the quality depend on the size of the object (sqrt of the true box area)?
-    gt_size, gt_found = np.concatenate(gt_size), np.concatenate(gt_found)
-    matched_size, matched_correct = np.concatenate(matched_size), np.concatenate(matched_correct)
-    if kpt_err:
-        err_norm_obj = err_norm.mean(axis=1)
-        length_ape = ape(pred[:, 0], true[:, 0])
-    for name, (lo, hi) in SIZE_BINS.items():
-        in_bin, matched_in_bin = (gt_size >= lo) & (gt_size < hi), (matched_size >= lo) & (matched_size < hi)
-        results[f"n_objects_{name}"] = int(in_bin.sum())
-        results[f"det_recall_{name}"] = float(gt_found[in_bin].mean()) if in_bin.any() else -1.0
-        results[f"cls_accuracy_{name}"] = float(matched_correct[matched_in_bin].mean()) if matched_in_bin.any() else -1.0
-        if kpt_err and matched_in_bin.any():
-            results[f"kpt_err_norm_{name}"] = float(err_norm_obj[matched_in_bin].mean())
-            results[f"length_mdape_{name}"] = float(np.median(length_ape[matched_in_bin]))
-
-    results["count_mae"] = float(np.mean(np.abs(count_err)))
-    results["count_bias"] = float(np.mean(count_err))
+    pred_counts, true_counts = image_counts["pred"], image_counts["true"]  # (photos, classes, size bins + all)
+    bin_index = image_counts["bin"]
+    count_err = pred_counts[:, :, bin_index] - true_counts[:, :, bin_index]
+    results["count_mae"] = float(np.abs(count_err.sum(axis=1)).mean())
+    results["count_bias"] = float(count_err.sum(axis=1).mean())
     for c, name in enumerate(CLASS_NAMES):
-        results[f"count_mae_{name}"] = float(np.mean(np.abs(np.asarray(count_err_class)[:, c])))
+        results[f"count_mae_{name}"] = float(np.abs(count_err[:, c]).mean())
+    return results
+
+
+def evaluate(predictions, targets, score_thresh, iou_thresh=0.5):
+    """All metrics for all objects (no suffix) and for each object size in SIZE_BINS (suffix _small, _medium, _large).
+    AP over the whole precision-recall curve, everything else at the operating point of the app
+    (scores >= score_thresh). Detections are matched to objects once, on the whole photo."""
+    predictions = [to_numpy(p) for p in predictions]
+    targets = [to_numpy(t) for t in targets]
+    results = {}
+    results["det_ap"], results["det_ap50"], _, ap_per_size, ap50_per_size = box_ap(predictions, targets,
+                                                                                    class_agnostic=True)
+    for size, ap, ap50 in zip(SIZE_BINS, ap_per_size, ap50_per_size):
+        results[f"det_ap_{size}"], results[f"det_ap50_{size}"] = ap, ap50
+
+    n_classes, n_bins = len(CLASS_NAMES), len(SIZE_BINS)
+    bin_of = lambda size: np.digitize(size, [lo for lo, _ in list(SIZE_BINS.values())[1:]])  # index in SIZE_BINS
+    columns = ("size", "found", "true_label", "pred_label", "kpt_err", "kpt_err_norm",
+               "length_true", "length_pred", "width_true", "width_pred", "mass_true", "mass_pred")
+    objects = {key: [] for key in columns}
+    unmatched_pred_size = []
+    counts = {"pred": [], "true": []}  # per photo: (classes, size bins + all)
+    for prediction, target in zip(predictions, targets):
+        keep = prediction["scores"] >= score_thresh
+        prediction = {key: val[keep] for key, val in prediction.items()}
+        pred_idx, target_idx = match(prediction, target, iou_thresh)
+        pred_labels, true_labels = prediction["labels"].astype(int), target["labels"].astype(int)
+        n = len(true_labels)
+
+        size = box_size(target["boxes"])
+        found = np.zeros(n, dtype=bool)
+        found[target_idx] = True
+        pred_label = np.zeros(n, dtype=int)
+        pred_label[target_idx] = pred_labels[pred_idx]
+        kpt_err, kpt_err_norm = np.full((n, cfg.KEYPOINTS), np.nan), np.full((n, cfg.KEYPOINTS), np.nan)
+        dims = {key: np.full(n, np.nan) for key in columns[6:]}
+        if len(pred_idx):
+            pred_kpts = prediction["keypoints"][pred_idx, :, :2].astype(np.float64)
+            true_kpts = target["keypoints"][target_idx, :, :2].astype(np.float64)
+            boxes = target["boxes"][target_idx].astype(np.float64)
+            diagonal = np.hypot(boxes[:, 2] - boxes[:, 0], boxes[:, 3] - boxes[:, 1])
+            kpt_err[target_idx] = np.linalg.norm(pred_kpts - true_kpts, axis=2)
+            kpt_err_norm[target_idx] = kpt_err[target_idx] / np.maximum(diagonal[:, None], 1e-9)
+            for kind, kpts in (("true", true_kpts), ("pred", pred_kpts)):
+                length, width = body_size(kpts)
+                dims[f"length_{kind}"][target_idx], dims[f"width_{kind}"][target_idx] = length, width
+                # the true class for both, to isolate the geometry from the classification
+                dims[f"mass_{kind}"][target_idx] = biomass(length, width, true_labels[target_idx])
+        for key, value in (("size", size), ("found", found), ("true_label", true_labels), ("pred_label", pred_label),
+                           ("kpt_err", kpt_err), ("kpt_err_norm", kpt_err_norm), *dims.items()):
+            objects[key].append(value)
+
+        unmatched = np.setdiff1d(np.arange(len(pred_labels)), pred_idx)
+        pred_size = box_size(prediction["boxes"])
+        unmatched_pred_size.append(pred_size[unmatched])
+        for kind, labels, sizes in (("pred", pred_labels, pred_size), ("true", true_labels, size)):
+            image = np.zeros((n_classes, n_bins + 1), dtype=int)
+            np.add.at(image, (labels - 1, bin_of(sizes)), 1)
+            image[:, n_bins] = image[:, :n_bins].sum(axis=1)
+            counts[kind].append(image)
+
+    objects = {key: np.concatenate(val) for key, val in objects.items()}
+    unmatched_pred_size = np.concatenate(unmatched_pred_size)
+    counts = {key: np.stack(val) for key, val in counts.items()}
+
+    results.update(operating_point_metrics(objects, unmatched_pred_size, dict(counts, bin=n_bins)))
+    for b, (name, (lo, hi)) in enumerate(SIZE_BINS.items()):
+        size_results = operating_point_metrics(objects, unmatched_pred_size, dict(counts, bin=b),
+                                               in_bin=lambda s, lo=lo, hi=hi: (s >= lo) & (s < hi))
+        results.update({f"{key}_{name}": val for key, val in size_results.items()})
     return results
 
 
 def report(results):
-    """Readable summary of evaluate()."""
-    get = lambda key: results.get(key, float("nan"))
-    lines = [
-        f"Detection (class-agnostic): AP50 {get('det_ap50'):.4f}, AP {get('det_ap'):.4f} | at the threshold: "
-        f"precision {get('det_precision'):.4f}, recall {get('det_recall'):.4f}, F1 {get('det_f1'):.4f} "
-        f"(TP {get('det_tp')}, FP {get('det_fp')}, FN {get('det_fn')})",
-        f"Classification of the matched objects: accuracy {get('cls_accuracy'):.4f}, "
-        f"macro F1 {get('cls_macro_f1'):.4f}, F1 " + ", ".join(f"{n} {get(f'cls_f1_{n}'):.4f}" for n in CLASS_NAMES),
-        "  confusion (rows true, columns predicted: " + ", ".join(CLASS_NAMES) + "): " + str(get("cls_confusion")),
-        f"Keypoints: error {get('kpt_err_px'):.2f} px, {get('kpt_err_norm'):.4f} of the box diagonal, "
-        f"PCK@0.05 {get('kpt_pck_05'):.4f}, PCK@0.1 {get('kpt_pck_10'):.4f}",
-        "  error per keypoint (diagonal): " + str([round(v, 4) for v in results.get("kpt_err_norm_per_kpt", [])]),
-        f"Size (relative error, mean / median / bias): length {get('length_mape'):.3f} / {get('length_mdape'):.3f} / "
-        f"{get('length_bias'):+.3f}, width {get('width_mape'):.3f} / {get('width_mdape'):.3f} / "
-        f"{get('width_bias'):+.3f}, biomass {get('mass_mape'):.3f} / {get('mass_mdape'):.3f} / {get('mass_bias'):+.3f}",
-        f"Count per image: MAE {get('count_mae'):.2f}, bias {get('count_bias'):+.2f}, MAE "
-        + ", ".join(f"{n} {get(f'count_mae_{n}'):.2f}" for n in CLASS_NAMES),
-        "Per object size (sqrt of the box area in px): size | objects | detection AP | recall | class accuracy | "
-        "keypoint error (diagonal) | length median error",
-    ]
-    for name, (lo, hi) in SIZE_BINS.items():
-        lines.append(f"  {name} [{lo}, {hi}) | {get(f'n_objects_{name}')} | {get(f'det_ap_{name}'):.4f} | "
-                     f"{get(f'det_recall_{name}'):.4f} | {get(f'cls_accuracy_{name}'):.4f} | "
-                     f"{get(f'kpt_err_norm_{name}'):.4f} | {get(f'length_mdape_{name}'):.3f}")
+    """Readable summary of evaluate(): one column for all objects and one for each object size."""
+    nan = float("nan")
+    groups = {"all": ""} | {f"{name} [{lo}, {hi})": f"_{name}" for name, (lo, hi) in SIZE_BINS.items()}
+    rows = [("objects", "n_objects", "{:.0f}"),
+            ("detection AP (no classes)", "det_ap", "{:.4f}"), ("detection AP50", "det_ap50", "{:.4f}"),
+            ("detection precision", "det_precision", "{:.4f}"), ("detection recall", "det_recall", "{:.4f}"),
+            ("detection F1", "det_f1", "{:.4f}"), ("TP / FP / FN", None, None),
+            ("class accuracy", "cls_accuracy", "{:.4f}"), ("class macro F1", "cls_macro_f1", "{:.4f}"),
+            *[(f"class F1 {n}", f"cls_f1_{n}", "{:.4f}") for n in CLASS_NAMES],
+            ("keypoint error px", "kpt_err_px", "{:.2f}"), ("keypoint error / diagonal", "kpt_err_norm", "{:.4f}"),
+            ("PCK@0.05", "kpt_pck_05", "{:.4f}"), ("PCK@0.1", "kpt_pck_10", "{:.4f}"),
+            *[(f"{q} relative error {s}", f"{q}_{k}", "{:+.3f}" if k == "bias" else "{:.3f}")
+              for q in ("length", "width", "mass") for k, s in (("mape", "mean"), ("mdape", "median"), ("bias", "bias"))],
+            ("count per photo MAE", "count_mae", "{:.2f}"), ("count per photo bias", "count_bias", "{:+.2f}"),
+            *[(f"count MAE {n}", f"count_mae_{n}", "{:.2f}") for n in CLASS_NAMES]]
+    width = max(len(name) for name, *_ in rows) + 2
+    lines = ["".ljust(width) + "".join(group.rjust(18) for group in groups)]
+    for name, key, fmt in rows:
+        if key is None:  # TP / FP / FN
+            cells = ["{}/{}/{}".format(*(results.get(f"det_{k}{s}", "-") for k in ("tp", "fp", "fn")))
+                     for s in groups.values()]
+        else:
+            cells = [fmt.format(results.get(key + s, nan)) if results.get(key + s) is not None else "-"
+                     for s in groups.values()]
+        lines.append(name.ljust(width) + "".join(cell.rjust(18) for cell in cells))
+    lines.append("confusion matrix (all; rows true, columns predicted: " + ", ".join(CLASS_NAMES) + "): "
+                 + str(results.get("cls_confusion")))
+    lines.append("keypoint error / diagonal per keypoint (all): "
+                 + str([round(v, 4) for v in results.get("kpt_err_norm_per_kpt", [])]))
     return "\n".join(lines)

@@ -48,7 +48,7 @@ def test(model, dataloader_test, device=cfg.DEVICE, tile_detector=False, class_m
 
     setattr(detector, attr, score_thresh)
     results = {}
-    results["map"], results["map_50"], map_per_class, _ = box_ap(predictions, targets)
+    results["map"], results["map_50"], map_per_class, _, _ = box_ap(predictions, targets)
     if class_metrics:
         results["map_per_class"] = map_per_class
     results["oks"] = calc_oks(predictions, targets, img_sizes)
