@@ -10,12 +10,12 @@ import cv2
 import numpy as np
 import pandas as pd
 import ujson
-from scipy.interpolate import interp1d
 
 import keypoints_detector.config as cfg
 from keypoints_detector.kpt_rcnn.model import KeypointDetector
 from keypoints_detector.kpt_rcnn.predict import predict as predict_kpt_rcnn
 from keypoints_detector.kpt_rcnn.utils import calc_dimensions
+from keypoints_detector.morphometry import biomass, spline_points
 from keypoints_detector.yolo.predict import load_model as load_yolov8, predict as predict_yolov8
 from scale_detector.scale_detector import read_scale
 
@@ -32,11 +32,7 @@ def parse_args():
 
 def fit_spline(bbox, points, keypoints_num, queue, method="quadratic", num_pts_inter=30):
     try:
-        length_pts = points[: keypoints_num - 2]
-        distance = np.cumsum(np.sqrt(np.sum(np.diff(length_pts, axis=0) ** 2, axis=1)))
-        distance = np.insert(distance, 0, 0) / distance[-1]
-        interpolator = interp1d(distance, length_pts, kind=method, axis=0)
-        pts = interpolator(np.linspace(0, 1, num_pts_inter))
+        pts = spline_points(points, keypoints_num, method=method, num_pts_inter=num_pts_inter)
     except:
         error = "\nBspline error! No points correction added!\n" + traceback.format_exc()
         logging.error(error)
@@ -58,7 +54,6 @@ def calculate_mass(predicted, scale, img_path, curve_fit_algorithm="quadratic", 
         return pd.DataFrame(columns=["img_path", "id", "class", "length", "width", "biomass"]), []
 
     scale_ratio = scale["um"] / abs(scale["bbox"][0] - scale["bbox"][2])
-    density = 1.04
     results = []
     lengths_points = []
 
@@ -69,13 +64,8 @@ def calculate_mass(predicted, scale, img_path, curve_fit_algorithm="quadratic", 
         class_name = cfg.INSTANCE_CATEGORY_NAMES[predicted["labels"][i]]
 
         if np.isfinite(length) and np.isfinite(width) and width > 0:
-            R = length / width
-
-            # If the mass of the Echiniscus species is estimated, use different equation
-            if class_name == 'heter_ech':
-                mass = (1 / 12) * length * np.pi * (length / R) ** 2 * density * 10 ** -6  # [ug]
-            else:
-                mass = length * np.pi * (length / (2 * R)) ** 2 * density * 10 ** -6  # [ug]
+            # the Echiniscus species (Heterotardigrada) have a different equation
+            mass = float(biomass(length, width, class_name == "heter_ech"))  # [ug]
 
             info = {
                 "id": i,
