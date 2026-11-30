@@ -38,31 +38,30 @@ python test.py           # box mAP and keypoint AP of keypoints_detector_best.pt
 - Loss plots: `kpt_rcnn/training_results/training_results.png`
 - Checkpoints: `kpt_rcnn/checkpoints/` (`keypoints_detector_best.pth` has the lowest validation loss)
 
-## YOLOv8-pose
-YOLO labels are in `datasets/dataset_270/labels` (one `.txt` per image). `convert_labels()` in `yolo/train.py` recreates them from the COCO annotations.
+## YOLO26-pose
+YOLO26m-pose (Ultralytics 8.4), fine-tuned from the COCO-pose weights at imgsz 1280 with batch 2 (the largest that fits a 6 GB GPU). It is the YOLO model of the app and the detector of the boxes for YOLO + HRNet. YOLO labels are in `datasets/dataset_270/labels` (one `.txt` per image). `convert_labels()` in `yolo/train.py` recreates them from the COCO annotations.
 
 ```bash
 cd /tarmass/src/keypoints_detector/yolo
-python train.py   # weights: yolo/runs/train/weights/best.pt
+python train.py   # yolo26m-pose (-m yolo26{n,s,m,l,x}-pose); weights: yolo/runs/train/weights/best.pt
 python test.py    # box and keypoint mAP on the val split (--split test for the test split)
 ```
 
-Training parameters are in `yolo/params.yaml`, the dataset definition in `yolo/tardi-pose.yaml`. The app loads `yolo/runs/pose/train/weights/best.pt`, so copy new weights there to use them.
+Training parameters are in `yolo/params.yaml` (only the settings that differ from the Ultralytics defaults), the dataset definition in `yolo/tardi-pose.yaml` (`flip_idx` swaps the width points in both flips). The app loads `yolo/runs/pose/train/weights/best.pt`, so copy new weights there to use them.
 
 ## YOLO + HRNet
 Two stages: a YOLO model finds the tardigrades (boxes and classes), a top-down keypoint model (HRNet, MMPose) places the keypoints in a crop of each box, so also a small tardigrade is seen at the full input size of the keypoint model (256×256). The length, width and biomass are computed as for the other models.
 
 ```bash
 cd /tarmass/src/keypoints_detector
-python yolo/train.py -m yolov8l-pose -n roi                 # the detector: yolo/runs/roi/weights/best.pt
+python yolo/train.py                                        # the detector: the YOLO26m-pose model of the app
 python hrnet/train.py -c td-hm_hrnet-w32_tardigrade-256x256  # or td-hm_hrnet-w48_...; hrnet/work_dirs/<config>
 python hrnet/test.py --split val --boxes gt                  # keypoints on the true boxes
 python hrnet/export_onnx.py -m <work_dir>/hrnet_best.pth     # hrnet_best.onnx next to it
 python hrnet/test.py --split test --boxes roi -m <work_dir>/hrnet_best.onnx
 ```
 
-- The app loads the detector from `yolo/runs/pose/roi/weights/best.pt` and the keypoint model from `hrnet/checkpoints/hrnet_best.pth` (with its config `hrnet_best.py`) or `hrnet_best.onnx` (`ROI_MODEL_PATH`, `HRNET_MODEL_PATH` in `config.py`); copy them there. Without a GPU or without MMPose the ONNX export is used. In the app the boxes of all photos are found first, then the detector leaves the GPU memory for the keypoint model.
-- The detector is YOLOv8l-pose at 1280: the largest one that trains with batch 2 on a 6 GB GPU (YOLOv8x-pose fits only with batch 1).
+- The app uses its YOLO26m-pose model as the detector (`ROI_MODEL_PATH`) and loads the keypoint model from `hrnet/checkpoints/hrnet_best.pth` (with its config `hrnet_best.py`) or `hrnet_best.onnx` (`HRNET_MODEL_PATH` in `config.py`); copy them there. Without a GPU or without MMPose the ONNX export is used. In the app the boxes of all photos are found first, then the detector leaves the GPU memory for the keypoint model.
 - Configs (`hrnet/configs`): HRNet-W32 or W48 initialised with the AP-10K animal keypoint weights (MMPose has no insect weights for HRNet), UDP heatmaps with DARK decoding, flip test, rotation ±180° (any orientation under the microscope), box shift and scale (robustness to the detector boxes), the width points with weight 2 in the loss (the biomass grows with the square of the width). The keypoints and their flip pairs are in `hrnet/tardigrade.py`, the annotations are made by `hrnet/prepare_data.py` from the shared split.
 - `hrnet/topdown.py` crops the boxes and decodes the heatmaps without MMPose; it gives the same keypoints as MMPose.
 
@@ -94,7 +93,7 @@ python kpt_rcnn/benchmark_onnx.py --threads 4        # the same for Keypoint R-C
 - The YOLO export uses the image size the weights were trained with and a dynamic input, so a 4:3 photo is letterboxed with minimal padding (1280×960 at 1280) as with the `.pt` weights.
 - The Keypoint R-CNN score and NMS thresholds are fixed in the graph (saved in its metadata). The keypoint head runs on every box above the score threshold, so the app export uses `BOX_SCORE_THRESH`; a lower threshold makes it several times slower.
 - The exports are FP32: FP16 halves the file size, but on the CPU it was slower and changed the Keypoint R-CNN keypoints by a few pixels.
-- On a Ryzen 7 5800H, ONNX Runtime is about 10 % (YOLO) to 30 % (one Keypoint R-CNN pass) faster than PyTorch. On a slow CPU the model size matters much more: with 4 threads a 4:3 photo takes about 760 ms with YOLOv8m-pose at 1280, 320 ms with YOLOv8s-pose and 120 ms with YOLOv8n-pose, while Keypoint R-CNN with tiling runs about 13 passes of ResNet-50 per photo.
+- On a Ryzen 7 5800H, ONNX Runtime was about 10 % (YOLOv8m-pose) to 30 % (one Keypoint R-CNN pass) faster than PyTorch. On a slow CPU the model size matters much more: with 4 threads a 4:3 photo took about 760 ms with YOLOv8m-pose at 1280, 320 ms with YOLOv8s-pose and 120 ms with YOLOv8n-pose (YOLO26 has n/s/m/l/x sizes as well), while Keypoint R-CNN with tiling runs about 13 passes of ResNet-50 per photo.
 
 ## Hyperparameter search
 Ray Tune search over training parameters (`--search_mode training`) or inference thresholds (`--search_mode inference`):

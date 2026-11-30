@@ -44,9 +44,9 @@ class UI(CorrectionTool):
             'scale': 'scale'
         })
         self.models_names = {
-            'YOLOv8m pose': 'yolov8',
+            'YOLO26m pose': 'yolo',
             'keypoint RCNN': 'kpt_rcnn',
-            'YOLOv8 + HRNet': 'yolov8_hrnet'
+            'YOLO26 + HRNet': 'yolo_hrnet'
         }
 
         self.connect_widgets()

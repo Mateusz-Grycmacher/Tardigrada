@@ -5,14 +5,14 @@ torch==1.12.1+cu113
 torchvision==0.13.1+cu113
 matplotlib==3.6.3
 numpy==1.24.4
-opencv-python==4.6.0.66
+opencv-python==4.10.0.84  # ultralytics 8.4 needs >= 4.7
 pandas==1.4.2
 PyYAML==6.0
 scikit-image==0.18.3
 scipy==1.10.0
 seaborn==0.11.2
 ujson==4.2.0
-ultralytics==8.0.203
+ultralytics==8.4.223  # YOLO26
 easyocr==1.4.1
 fpdf2==2.7.6
 onnxruntime==1.19.2  # CPU inference of the .onnx exports; the last version for Python 3.8

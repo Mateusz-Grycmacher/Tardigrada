@@ -6,14 +6,9 @@ from pathlib import Path
 import yaml
 from ultralytics import YOLO
 from ultralytics.data.converter import convert_coco
-from ultralytics.utils import SETTINGS
 
 import keypoints_detector.config as cfg
 from keypoints_detector.split_dataset import repeat_factors
-
-# the Ray Tune callback of ultralytics 8.0.203 calls ray.tune.is_session_enabled(), which ray 2.40 (used by
-# kpt_rcnn/hyperparam_search.py) no longer has, so training crashes after the first epoch; in memory only
-SETTINGS["raytune"] = False
 
 YOLO_DIR = Path(__file__).resolve().parent
 DATASETS_DIR = Path(cfg.IMAGES_PATH).parents[1]
@@ -51,9 +46,8 @@ def dataset_yaml():
     return str(out_file)
 
 
-def train(model_name="yolov8m-pose", name="train", **overrides):
-    """yolov8m-pose: the YOLO model of the app (runs/train). yolov8l-pose: the detector of the boxes for HRNet
-    (python train.py -m yolov8l-pose -n roi), the largest one that trains at imgsz 1280 with batch 2 on a 6 GB GPU."""
+def train(model_name="yolo26m-pose", name="train", **overrides):
+    """YOLO26m-pose (COCO-pose weights): the YOLO model of the app and the detector of the boxes for HRNet."""
     model = YOLO(f"{model_name}.yaml").load(f"{model_name}.pt")
 
     return model.train(
@@ -67,7 +61,7 @@ def train(model_name="yolov8m-pose", name="train", **overrides):
 
 if __name__ == "__main__":
     parser = ArgumentParser()
-    parser.add_argument("-m", "--model", default="yolov8m-pose", help="yolov8{n,s,m,l,x}-pose")
+    parser.add_argument("-m", "--model", default="yolo26m-pose", help="yolo26{n,s,m,l,x}-pose")
     parser.add_argument("-n", "--name", default="train", help="run name: weights in yolo/runs/<name>/weights")
     args = parser.parse_args()
     train(args.model, args.name)

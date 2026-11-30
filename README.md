@@ -6,7 +6,7 @@
 <p align="center">
 <img src="https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white">
 <img src="https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white">
-<img src="https://img.shields.io/badge/YOLOv8--pose-Ultralytics-111F68">
+<img src="https://img.shields.io/badge/YOLO26--pose-Ultralytics-111F68">
 <img src="https://img.shields.io/badge/OpenCV-5C3EE8?logo=opencv&logoColor=white">
 <img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white">
 <img src="https://img.shields.io/badge/version-1.0.0-blue">
@@ -27,11 +27,11 @@ TarMass was presented as a poster at the [15th International Symposium on Tardig
 
 ```
 image ──► scale detection ──► species detection + anatomical keypoints ──► spline body fit ──► biomass ──► PDF report
-          (contours + OCR)     (YOLOv8-pose / Keypoint R-CNN)                (length & width)    (Hallas & Yeates)
+          (contours + OCR)     (YOLO26-pose / Keypoint R-CNN / YOLO + HRNet)                (length & width)    (Hallas & Yeates)
 ```
 
 1. **Scale detection:** finds the scale bar with `cv2.findContours` [3] and a custom contour selector, and reads its value with OCR (EasyOCR), so measurements are in µm.
-2. **Detection and keypoints:** a fine-tuned **YOLOv8-pose** [1] or **Keypoint R-CNN** [2] model detects each tardigrade, classifies it into one of 3 classes (black and translucent *Eutardigrada*, and *Heterotardigrada* of the genus *Echiniscus*), and localises **7 anatomical keypoints**. The models were trained on a custom-annotated dataset of 537 images.
+2. **Detection and keypoints:** a fine-tuned **YOLO26-pose** [1], **Keypoint R-CNN** [2] or **YOLO26 + HRNet** (top-down, MMPose) model detects each tardigrade, classifies it into one of 3 classes (black and translucent *Eutardigrada*, and *Heterotardigrada* of the genus *Echiniscus*), and localises **7 anatomical keypoints**. The models were trained on a custom-annotated dataset of 537 images.
 3. **Body geometry:** a spline (quadratic, cubic or slinear) is fitted through the keypoints to measure body length and width, even for curved specimens.
 4. **Biomass:** mass is computed with the equations of Hallas & Yeates [4], [5]:
 
@@ -68,7 +68,7 @@ See [docs/training.md](docs/training.md) for training instructions, and the [use
 ## Getting started
 
 ### Model weights
-The app expects the YOLOv8-pose weights at `src/keypoints_detector/yolo/runs/pose/train/weights/best.pt`. They can be trained as described in [docs/training.md](docs/training.md).
+The app expects the YOLO26-pose weights at `src/keypoints_detector/yolo/runs/pose/train/weights/best.pt`. They can be trained as described in [docs/training.md](docs/training.md).
 Keypoint R-CNN weights are not published; see [docs/training.md](docs/training.md) to train the model.
 
 ### Docker
@@ -94,7 +94,7 @@ python3 setup.py build
 ```
 src/
 ├── gui/                 PyQt5 application and correction tool
-├── keypoints_detector/  Keypoint R-CNN and YOLOv8-pose training and inference
+├── keypoints_detector/  Keypoint R-CNN, YOLO26-pose and HRNet training and inference
 ├── scale_detector/      scale-bar detection and OCR
 ├── report/              PDF report generation
 └── estimate_biomass.py  geometry and biomass calculation
@@ -102,7 +102,7 @@ src/
 
 ## References
 
-[1] Ultralytics YOLOv8: https://github.com/ultralytics/ultralytics
+[1] Ultralytics YOLO26: https://github.com/ultralytics/ultralytics
 
 [2] He, K., Gkioxari, G., Dollár, P., & Girshick, R. (2017). Mask R-CNN. *ICCV*, pp. 2961–2969.
 

@@ -203,9 +203,9 @@ class Ui_MainWindow(object):
     def retranslateUi(self, MainWindow):
         _translate = QtCore.QCoreApplication.translate
         MainWindow.setWindowTitle(_translate("MainWindow", "TarMass"))
-        self.detectionComboBox.setItemText(0, _translate("MainWindow", "YOLOv8m pose"))
+        self.detectionComboBox.setItemText(0, _translate("MainWindow", "YOLO26m pose"))
         self.detectionComboBox.setItemText(1, _translate("MainWindow", "keypoint RCNN"))
-        self.detectionComboBox.setItemText(2, _translate("MainWindow", "YOLOv8 + HRNet"))
+        self.detectionComboBox.setItemText(2, _translate("MainWindow", "YOLO26 + HRNet"))
         self.scaleComboBox.setItemText(0, _translate("MainWindow", "find-contours + heuristics"))
         self.interpolationComboBox.setItemText(0, _translate("MainWindow", "quadratic"))
         self.interpolationComboBox.setItemText(1, _translate("MainWindow", "cubic"))

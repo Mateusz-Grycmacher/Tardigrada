@@ -16,8 +16,8 @@ from keypoints_detector.kpt_rcnn.model import KeypointDetector
 from keypoints_detector.kpt_rcnn.predict import predict as predict_kpt_rcnn
 from keypoints_detector.kpt_rcnn.utils import calc_dimensions
 from keypoints_detector.morphometry import biomass, spline_points
-from keypoints_detector.hrnet.predict import TopDownKeypointDetector, predict as predict_yolov8_hrnet
-from keypoints_detector.yolo.predict import load_model as load_yolov8, predict as predict_yolov8
+from keypoints_detector.hrnet.predict import TopDownKeypointDetector, predict as predict_yolo_hrnet
+from keypoints_detector.yolo.predict import load_model as load_yolo, predict as predict_yolo
 from scale_detector.scale_detector import read_scale
 
 
@@ -109,21 +109,21 @@ def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None):
             "function": predict_kpt_rcnn
         },
 
-        "yolov8": {
-            "model": load_yolov8,
-            "function": predict_yolov8
+        "yolo": {
+            "model": load_yolo,
+            "function": predict_yolo
         },
 
-        "yolov8_hrnet": {
+        "yolo_hrnet": {
             "model": TopDownKeypointDetector,
-            "function": predict_yolov8_hrnet
+            "function": predict_yolo_hrnet
         }
     }
 
     model = inference_params[model_name]["model"]()
 
     detections = {}
-    if model_name == "yolov8_hrnet":
+    if model_name == "yolo_hrnet":
         # two stages: the boxes of all photos first, then the detector leaves the GPU memory for the keypoint model
         for i, img_path in enumerate(images_paths, start=1):
             if stop():
