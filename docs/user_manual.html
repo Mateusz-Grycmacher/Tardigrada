@@ -38,8 +38,10 @@ results in a PDF report. Every detection can be checked and corrected before the
 
 <h1>System requirements</h1>
 <ul class="indent">
-  <li>Linux (Ubuntu), or Docker (the image is based on Ubuntu 20.04).</li>
-  <li>An NVIDIA GPU with a CUDA driver is recommended. Without a GPU, TarMass runs on the CPU; the models run with
+  <li>The executable, or Python 3.10&ndash;3.12 with the packages from <span class="cmd">requirements.txt</span>,
+  or Docker (the image is based on Ubuntu 24.04 with Python 3.12).</li>
+  <li>An NVIDIA GPU with a driver from version 530 (CUDA 12.1) is recommended; the GPU in Docker also needs the NVIDIA
+  Container Toolkit. Without a GPU, TarMass runs on the CPU; the models run with
   ONNX Runtime if their ONNX exports are next to the weights, which is faster than PyTorch on the CPU.</li>
   <li>8 GB of RAM or more.</li>
 </ul>
@@ -55,8 +57,13 @@ results in a PDF report. Every detection can be checked and corrected before the
   Build and run the Docker container:<br>
   <span class="cmd">docker compose build</span><br>
   <span class="cmd">./run_docker.sh</span> (CPU) or <span class="cmd">./run_docker.sh gpu</span> (GPU)<br>
+  and start the application in the container: <span class="cmd">cd src &amp;&amp; ./run_gui_app.py</span><br>
+  Without Docker, install the packages in a Python environment:<br>
+  <span class="cmd">pip install -r requirements.txt</span><br>
   To generate your own executable run (in <span class="cmd">src/</span>):<br>
-  <span class="cmd">python3 setup.py build</span></li>
+  <span class="cmd">python3 setup.py build</span><br>
+  The models found at the paths below and the text recognition models of the scale detector are copied to the
+  <span class="cmd">models</span> folder next to the executable.</li>
   <li><b>Model weights</b><br>
   The weights of the detection models are not part of the repository; they can be trained as described in
   <span class="cmd">docs/training.md</span>. The application looks for them at:

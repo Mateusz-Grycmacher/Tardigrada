@@ -1,8 +1,6 @@
 # Training
 
-All commands are run inside the Docker container (`./run_docker.sh`), where the repository is mounted at `/tarmass` and `PYTHONPATH=/tarmass/src`. Outside Docker, set `PYTHONPATH` to the `src` directory.
-
-Without Docker, use a Python 3.12 environment with the training requirements and run the commands from `src/keypoints_detector/...` instead of `/tarmass/src/keypoints_detector/...`:
+The commands below use the paths of the Docker container (`./run_docker.sh`), where the repository is mounted at `/tarmass` and `PYTHONPATH=/tarmass/src`. The Docker image has the app requirements (`requirements.txt`: the app and the tests); training, HRNet and the ONNX export need the training requirements, in a Python 3.12 environment (or installed in the container). Outside Docker, run the commands from `src/keypoints_detector/...` instead of `/tarmass/src/keypoints_detector/...`:
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate

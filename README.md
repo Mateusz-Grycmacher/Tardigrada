@@ -11,7 +11,7 @@
 <img src="https://img.shields.io/badge/ONNX_Runtime-005CED?logo=onnx&logoColor=white">
 <img src="https://img.shields.io/badge/OpenCV-5C3EE8?logo=opencv&logoColor=white">
 <img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white">
-<img src="https://img.shields.io/badge/version-1.0.0-blue">
+<img src="https://img.shields.io/badge/version-2.0.0-blue">
 <img src="https://img.shields.io/github/license/Mateusz-Grycmacher/Tardigrada">
 </p>
 
@@ -96,10 +96,17 @@ python compare_models.py --split test -o ../../results     # accuracy: one table
 python benchmark.py --threads 4 -o ../../results           # time per photo and memory: GPU, CPU, ONNX
 ```
 
-### Docker
+### Installation
+Docker (Ubuntu 24.04, Python 3.12, torch with CUDA 12.1; the GPU needs the NVIDIA Container Toolkit):
 ```bash
-docker compose build
+docker compose build   # CPU-only, smaller image: TORCH_INDEX=https://download.pytorch.org/whl/cpu docker compose build
 ./run_docker.sh        # or ./run_docker.sh gpu
+```
+
+or a Python 3.10–3.12 environment (the comments in `requirements.txt` describe the CUDA and CPU builds of torch):
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
 ```
 
 ### Run the app
@@ -111,7 +118,7 @@ cd src/
 ### Build a standalone executable
 ```bash
 cd src/
-python3 setup.py build
+python3 setup.py build   # build/exe.<platform>/TarMass, with the models in models/ next to it
 ```
 
 ## Project structure
