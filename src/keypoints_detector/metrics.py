@@ -185,6 +185,19 @@ def width_point_errors(true_kpts, pred_kpts, true_spline, true_length):
     return (np.abs(diff @ tangent).mean() / length, np.abs(diff @ normal).mean() / length, abs(pred_pos - true_pos))
 
 
+# keypoint order of an axis read from the other end: the axis reversed and the width points swapped
+REVERSED = [*range(cfg.KEYPOINTS - 3, -1, -1), cfg.KEYPOINTS - 1, cfg.KEYPOINTS - 2]
+
+
+def axis_order(true_spline, pred_kpts):
+    """0: the predicted axis keypoints lie along the true axis in their order, 1: in the reversed order (head and end
+    swapped; the length is the same), 2: mixed (some of them swapped; the spline zigzags unless
+    morphometry.order_axis_points fixes it). Positions: projections on the true spline."""
+    positions = np.array([axis_position(true_spline, p)[0] for p in pred_kpts[LENGTH_KPTS, :2]])
+    steps = np.diff(positions)
+    return 0 if (steps > 0).all() else 1 if (steps < 0).all() else 2
+
+
 def group_masks(size, crowd):
     """Membership of objects in each group of GROUPS: [lo, hi) of the size, (lo, hi] of the crowding."""
     masks = {}
@@ -230,7 +243,10 @@ def operating_point_metrics(objects, false_detections, counts, group=None):
                        kpt_pck_10_per_kpt=(err_norm < 0.1).mean(axis=0).tolist(),
                        width_along_err=float(np.nanmean(objects["width_along"][found])),
                        width_across_err=float(np.nanmean(objects["width_across"][found])),
-                       width_position_err=float(np.nanmean(objects["width_position"][found])))
+                       width_position_err=float(np.nanmean(objects["width_position"][found])),
+                       kpt_err_norm_unordered=float(np.nanmean(objects["kpt_err_norm_unordered"][found])),
+                       axis_reversed_rate=float(np.mean(objects["axis_order"][found] == 1)),
+                       axis_mixed_rate=float(np.mean(objects["axis_order"][found] == 2)))
         for name in ("length", "width", "mass"):
             pred, true = objects[f"{name}_pred"][found], objects[f"{name}_true"][found]
             relative = (pred - true) / np.abs(true)
@@ -281,7 +297,7 @@ def evaluate(predictions, targets, score_thresh, iou_thresh=0.5, spline_method="
         pred_label[target_idx] = pred_labels[pred_idx]
         values = {key: np.full(n, np.nan) for key in ("length_true", "length_pred", "width_true", "width_pred",
                                                       "mass_true", "mass_pred", "width_along", "width_across",
-                                                      "width_position")}
+                                                      "width_position", "axis_order", "kpt_err_norm_unordered")}
         kpt_err, kpt_err_norm = np.full((n, cfg.KEYPOINTS), np.nan), np.full((n, cfg.KEYPOINTS), np.nan)
         if len(pred_idx):
             pred_kpts = prediction["keypoints"][pred_idx, :, :2].astype(np.float64)
@@ -296,10 +312,14 @@ def evaluate(predictions, targets, score_thresh, iou_thresh=0.5, spline_method="
             for kind, length, width in (("true", true_length, true_width), ("pred", pred_length, pred_width)):
                 values[f"length_{kind}"][target_idx], values[f"width_{kind}"][target_idx] = length, width
                 values[f"mass_{kind}"][target_idx] = biomass(length, width, is_heter)
+            reversed_err = np.linalg.norm(pred_kpts[:, REVERSED] - true_kpts, axis=2) / diagonal[:, None]
+            values["kpt_err_norm_unordered"][target_idx] = np.minimum(kpt_err_norm[target_idx].mean(axis=1),
+                                                                      reversed_err.mean(axis=1))
             for i, t in enumerate(target_idx):
                 (values["width_along"][t], values["width_across"][t],
                  values["width_position"][t]) = width_point_errors(true_kpts[i], pred_kpts[i], true_splines[i],
                                                                    true_length[i])
+                values["axis_order"][t] = axis_order(true_splines[i], pred_kpts[i])
         for key, value in (("size", size), ("crowd", crowd), ("found", found), ("true_label", true_labels),
                            ("pred_label", pred_label), ("kpt_err", kpt_err), ("kpt_err_norm", kpt_err_norm),
                            *values.items()):
@@ -344,6 +364,9 @@ def report(results):
             *[(f"class F1 {n}", f"cls_f1_{n}", "{:.4f}") for n in CLASS_NAMES],
             ("keypoint error px", "kpt_err_px", "{:.2f}"), ("keypoint error / diagonal", "kpt_err_norm", "{:.4f}"),
             ("PCK@0.05", "kpt_pck_05", "{:.4f}"), ("PCK@0.1", "kpt_pck_10", "{:.4f}"),
+            ("keypoint error, either axis end", "kpt_err_norm_unordered", "{:.4f}"),
+            ("axis reversed (head <-> end)", "axis_reversed_rate", "{:.4f}"),
+            ("axis keypoints mixed", "axis_mixed_rate", "{:.4f}"),
             ("width points along axis / L", "width_along_err", "{:.4f}"),
             ("width points across axis / L", "width_across_err", "{:.4f}"),
             ("width position along axis / L", "width_position_err", "{:.4f}"),

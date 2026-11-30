@@ -7,6 +7,8 @@ import numpy as np
 MEAN = np.array([123.675, 116.28, 103.53], dtype=np.float32)  # RGB, as the PoseDataPreprocessor of the configs
 STD = np.array([58.395, 57.12, 57.375], dtype=np.float32)
 FLIP_INDICES = [0, 1, 2, 3, 4, 6, 5]  # a horizontal flip swaps the width points (hrnet/tardigrade.py)
+# axis keypoints at the same distance from the two ends: a model unsure which end is the head puts a peak at both
+AXIS_PAIRS = ((0, 4), (1, 3))
 
 
 def box_center_scale(box, padding, input_size):
@@ -58,14 +60,36 @@ def gaussian_blur(heatmaps, kernel=11):
     return out
 
 
-def decode_heatmaps(heatmaps, blur_kernel=11):
-    """Keypoints (K, 2) in heatmap pixels and scores (K,) of one instance: the maximum of each heatmap, refined by a
-    Newton step on the log of the blurred heatmap (DARK)."""
+def separate_axis_pairs(heatmaps, keypoints, radius=4):
+    """If both keypoints of an axis pair (AXIS_PAIRS) are at the same peak, the model is unsure which end is the
+    head and both chose the same end; then they get the two strongest separate peaks of their summed heatmaps, each
+    the one where its own heatmap is higher. In place; other keypoints are not changed."""
+    H, W = heatmaps.shape[1:]
+    yy, xx = np.mgrid[:H, :W]
+    for a, b in AXIS_PAIRS:
+        if np.linalg.norm(keypoints[a] - keypoints[b]) > radius:
+            continue
+        summed = heatmaps[a] + heatmaps[b]
+        y1, x1 = np.unravel_index(summed.argmax(), (H, W))
+        rest = np.where((xx - x1) ** 2 + (yy - y1) ** 2 <= (2 * radius) ** 2, -np.inf, summed)
+        y2, x2 = np.unravel_index(rest.argmax(), (H, W))
+        if heatmaps[a][y1, x1] + heatmaps[b][y2, x2] >= heatmaps[a][y2, x2] + heatmaps[b][y1, x1]:
+            keypoints[a], keypoints[b] = (x1, y1), (x2, y2)
+        else:
+            keypoints[a], keypoints[b] = (x2, y2), (x1, y1)
+    return keypoints
+
+
+def decode_heatmaps(heatmaps, blur_kernel=11, separate_pairs=True):
+    """Keypoints (K, 2) in heatmap pixels and scores (K,) of one instance: the maximum of each heatmap (with the axis
+    pairs separated, separate_axis_pairs), refined by a Newton step on the log of the blurred heatmap (DARK)."""
     K, H, W = heatmaps.shape
     flat = heatmaps.reshape(K, -1)
     y, x = np.unravel_index(flat.argmax(axis=1), (H, W))
     keypoints = np.stack([x, y], axis=1).astype(np.float32)
-    scores = flat.max(axis=1)
+    if separate_pairs and K == len(FLIP_INDICES):
+        separate_axis_pairs(heatmaps, keypoints)
+    scores = heatmaps[np.arange(K), keypoints[:, 1].astype(int), keypoints[:, 0].astype(int)]
     keypoints[scores <= 0] = -1
 
     log_map = np.log(np.clip(gaussian_blur(heatmaps.astype(np.float32), blur_kernel), 1e-3, 50.0))
@@ -84,11 +108,11 @@ def decode_heatmaps(heatmaps, blur_kernel=11):
     return keypoints, scores
 
 
-def keypoints_to_image(heatmaps, centers, scales):
+def keypoints_to_image(heatmaps, centers, scales, separate_pairs=True):
     """Keypoints (N, K, 2) and scores (N, K) in the image from the heatmaps (N, K, H, W) of the crops."""
     n, k, h, w = heatmaps.shape
     keypoints, scores = np.zeros((n, k, 2), dtype=np.float32), np.zeros((n, k), dtype=np.float32)
     for i in range(n):
-        kpts, scores[i] = decode_heatmaps(heatmaps[i])
+        kpts, scores[i] = decode_heatmaps(heatmaps[i], separate_pairs=separate_pairs)
         keypoints[i] = kpts / [w - 1, h - 1] * scales[i] + centers[i] - 0.5 * scales[i]
     return keypoints, scores

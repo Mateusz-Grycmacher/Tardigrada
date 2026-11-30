@@ -29,11 +29,12 @@ def default_pose_model_path():
 
 class TopDownKeypointDetector:
     def __init__(self, roi_model_path=cfg.ROI_MODEL_PATH, pose_model_path=None, device=cfg.DEVICE,
-                 flip_test=True, batch_size=32, conf=cfg.YOLO_CONF_THRESH):
+                 flip_test=True, batch_size=32, conf=cfg.YOLO_CONF_THRESH, separate_pairs=True):
         self.roi_model_path = str(roi_model_path)
         self.pose_model_path = str(pose_model_path or default_pose_model_path())
         self.device = device
         self.flip_test = flip_test
+        self.separate_pairs = separate_pairs  # topdown.separate_axis_pairs
         self.batch_size = batch_size
         self.conf = conf
         self.roi_model = None
@@ -115,7 +116,7 @@ class TopDownKeypointDetector:
         if len(boxes) == 0:
             return np.zeros((0, cfg.KEYPOINTS, 2), dtype=np.float32), np.zeros((0, cfg.KEYPOINTS), dtype=np.float32)
         crops, centers, scales = crop_boxes(img, boxes, self.input_size, self.padding)
-        return keypoints_to_image(self.heatmaps(crops), centers, scales)
+        return keypoints_to_image(self.heatmaps(crops), centers, scales, self.separate_pairs)
 
     def __call__(self, img, conf=None):
         """Both stages on one photo (both models stay loaded)."""
