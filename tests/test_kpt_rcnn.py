@@ -4,7 +4,7 @@ import torch
 
 import keypoints_detector.config as cfg
 from keypoints_detector.kpt_rcnn.utils import (assign_prediction2ground_truth, calc_dimensions, calc_keypoint_ap,
-                                               calc_oks)
+                                               calc_oks, load_checkpoint)
 from synthetic import target, tardigrade
 
 
@@ -44,3 +44,15 @@ def test_model_anchors_and_outputs():
         out = model([torch.rand(3, 256, 320)])[0]
     assert set(out) >= {"boxes", "labels", "scores", "keypoints", "keypoints_scores"}
     assert out["keypoints"].shape[1:] == (cfg.KEYPOINTS, 3)
+
+
+def test_load_checkpoint(tmp_path, caplog):
+    state = {"model": {"w": torch.ones(2)}, "epoch": 3, "losses": {"train_loss_total": [0.5, 0.25]}}
+    torch.save(state, tmp_path / "new.pth")
+    loaded = load_checkpoint(tmp_path / "new.pth")
+    assert loaded["epoch"] == 3 and torch.equal(loaded["model"]["w"], torch.ones(2)) and not caplog.records
+
+    state["losses"] = {"train_loss_total": [np.float64(0.5)], "arr": np.zeros(2)}  # checkpoints saved before the fix
+    torch.save(state, tmp_path / "old.pth")
+    loaded = load_checkpoint(tmp_path / "old.pth")
+    assert loaded["epoch"] == 3 and "older checkpoint" in caplog.text

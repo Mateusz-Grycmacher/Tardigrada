@@ -17,6 +17,7 @@ from torchvision.ops.misc import FrozenBatchNorm2d
 from torchvision.ops.feature_pyramid_network import LastLevelMaxPool
 
 import keypoints_detector.config as cfg
+from keypoints_detector.kpt_rcnn.utils import load_checkpoint
 
 OUTPUT_NAMES = ("boxes", "labels", "scores", "keypoints", "keypoints_scores")
 
@@ -163,7 +164,7 @@ class KeypointDetector:
                                   box_score_thresh=self._box_score_thresh,
                                   pretrained=False)
 
-        checkpoint = torch.load(self.model_path, map_location=self.device)["model"]
+        checkpoint = load_checkpoint(self.model_path, map_location=self.device)["model"]
         model.load_state_dict(checkpoint)
         model.eval().to(self.device)
 
