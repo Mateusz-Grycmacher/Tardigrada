@@ -7,6 +7,8 @@
 <img src="https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white">
 <img src="https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white">
 <img src="https://img.shields.io/badge/YOLO26--pose-Ultralytics-111F68">
+<img src="https://img.shields.io/badge/HRNet-MMPose-0b7285">
+<img src="https://img.shields.io/badge/ONNX_Runtime-005CED?logo=onnx&logoColor=white">
 <img src="https://img.shields.io/badge/OpenCV-5C3EE8?logo=opencv&logoColor=white">
 <img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white">
 <img src="https://img.shields.io/badge/version-1.0.0-blue">
@@ -27,12 +29,20 @@ TarMass was presented as a poster at the [15th International Symposium on Tardig
 
 ```
 image ──► scale detection ──► species detection + anatomical keypoints ──► spline body fit ──► biomass ──► PDF report
-          (contours + OCR)     (YOLO26-pose / Keypoint R-CNN / YOLO + HRNet)                (length & width)    (Hallas & Yeates)
+          (contours + OCR)     (Keypoint R-CNN / YOLO26-pose / YOLO26 + HRNet)              (length & width)    (Hallas & Yeates)
 ```
 
 1. **Scale detection:** finds the scale bar with `cv2.findContours` [3] and a custom contour selector, and reads its value with OCR (EasyOCR), so measurements are in µm.
-2. **Detection and keypoints:** a fine-tuned **YOLO26-pose** [1], **Keypoint R-CNN** [2] or **YOLO26 + HRNet** (top-down, MMPose) model detects each tardigrade, classifies it into one of 3 classes (black and translucent *Eutardigrada*, and *Heterotardigrada* of the genus *Echiniscus*), and localises **7 anatomical keypoints**. The models were trained on a custom-annotated dataset of 537 images.
-3. **Body geometry:** a spline (quadratic, cubic or slinear) is fitted through the keypoints to measure body length and width, even for curved specimens.
+2. **Detection and keypoints:** a deep learning model detects each tardigrade, classifies it into one of 3 classes (black and translucent *Eutardigrada*, and *Heterotardigrada* of the genus *Echiniscus*), and localises **7 anatomical keypoints**: 5 along the body axis and the 2 ends of the width behind the third pair of legs. Three approaches can be chosen in the app:
+
+   | approach | how it works | initial weights |
+   |---|---|---|
+   | **Keypoint R-CNN** [2] | two-stage detector with a keypoint head; the photo is also processed in overlapping tiles, so small tardigrades are not lost | COCO keypoints (torchvision) |
+   | **YOLO26m-pose** [1] | one-stage detector and keypoints at 1280 px, the fastest | COCO-pose (Ultralytics) |
+   | **YOLO26 + HRNet** [6] | top-down: YOLO26 finds the tardigrades, HRNet-W32 (MMPose [7]) places the keypoints in a 256×256 crop of each one, so also a small tardigrade is seen at the full input size; aimed at the highest keypoint accuracy | AP-10K animal keypoints [8] |
+
+   The models are fine-tuned on a custom-annotated dataset of 270 stereomicroscope photos (5257 tardigrades), with the same train / validation / test split for all of them.
+3. **Body geometry:** a spline (quadratic, cubic or slinear) is fitted through the body axis keypoints to measure the length, even for curved specimens; the width is the distance between the two width keypoints.
 4. **Biomass:** mass is computed with the equations of Hallas & Yeates [4], [5]:
 
    - *Eutardigrada*: $$W = L \pi ({L \over 2R})^2 \times 1.04 \times 10^{-6}\ [\mu g]$$
@@ -49,15 +59,18 @@ image ──► scale detection ──► species detection + anatomical keypoin
 
 ## Features
 
-- Automatic detection, species classification and keypoint estimation
+- Automatic detection, species classification and keypoint estimation, with three models to choose from
 - Automatic scale reading, so no manual calibration is needed
 - Interactive correction and annotation tool (PyQt5)
 - PDF reports with biomass statistics
-- Runs in Docker, or as a standalone executable (cx_Freeze)
+- Runs in Docker, or as a standalone executable (cx_Freeze); without a GPU the models run with ONNX Runtime
 
 ## ML engineering
 
-- **Custom training pipeline** for Keypoint R-CNN: dataset class, data loader and a heavy augmentation pipeline
+- **Three keypoint approaches** trained on one shared split: Keypoint R-CNN (custom training pipeline: dataset class, data loader, augmentation, anchors matched to the object sizes, oversampling of the rare class), YOLO26m-pose, and a top-down YOLO26 + HRNet pipeline (MMPose; UDP heatmaps with DARK decoding, rotation ±180°, higher loss weight of the width points)
+- **Evaluation that follows the biomass**: detection without classes, classification, keypoint error, where the width is measured along the body, and the relative error of length, width and biomass computed exactly as in the app; all of it overall, per object size and per crowding (isolated / touching / overlapping tardigrades) (`src/keypoints_detector/metrics.py`)
+- **Comparison and benchmark** of the three approaches: accuracy (`compare_models.py`) and speed / memory on the GPU and the CPU (`benchmark.py`)
+- **CPU inference with ONNX Runtime**: ONNX exports of all models; the top-down crops and heatmap decoding are reimplemented in NumPy, so the app runs HRNet without MMPose
 - **Hyperparameter search** with Ray Tune (`src/keypoints_detector/kpt_rcnn/hyperparam_search.py`)
 - **Experiment tracking** with TensorBoard
 - **Dataset** published as a [GitHub release](https://github.com/Mateusz-Grycmacher/Tardigrada/releases/tag/v1.0.0)
@@ -68,8 +81,20 @@ See [docs/training.md](docs/training.md) for training instructions, and the [use
 ## Getting started
 
 ### Model weights
-The app expects the YOLO26-pose weights at `src/keypoints_detector/yolo/runs/pose/train/weights/best.pt`. They can be trained as described in [docs/training.md](docs/training.md).
-Keypoint R-CNN weights are not published; see [docs/training.md](docs/training.md) to train the model.
+The weights are not published; the models can be trained as described in [docs/training.md](docs/training.md). The app looks for them at (`config.py`):
+
+| model | weights | ONNX export (used without a GPU) |
+|---|---|---|
+| Keypoint R-CNN | `src/keypoints_detector/kpt_rcnn/checkpoints/keypoints_detector_best.pth` | `keypoints_detector_best.onnx` next to it |
+| YOLO26m-pose (also the detector of YOLO26 + HRNet) | `src/keypoints_detector/yolo/runs/pose/train/weights/best.pt` | `best.onnx` next to it |
+| HRNet-W32 | `src/keypoints_detector/hrnet/checkpoints/hrnet_best.pth` with its config `hrnet_best.py` | `hrnet_best.onnx` next to it |
+
+### Compare the models
+```bash
+cd src/keypoints_detector
+python compare_models.py --split test -o ../../results     # accuracy: one table per group of tardigrades
+python benchmark.py --threads 4 -o ../../results           # time per photo and memory: GPU, CPU, ONNX
+```
 
 ### Docker
 ```bash
@@ -94,7 +119,15 @@ python3 setup.py build
 ```
 src/
 ├── gui/                 PyQt5 application and correction tool
-├── keypoints_detector/  Keypoint R-CNN, YOLO26-pose and HRNet training and inference
+├── keypoints_detector/
+│   ├── kpt_rcnn/        Keypoint R-CNN training, evaluation, ONNX export
+│   ├── yolo/            YOLO26-pose training, evaluation, ONNX export
+│   ├── hrnet/           HRNet (MMPose) configs, training, top-down inference, ONNX export
+│   ├── splits/          the shared train / val / test split
+│   ├── metrics.py       evaluation shared by all models
+│   ├── morphometry.py   length, width and biomass from the keypoints (app and evaluation)
+│   ├── compare_models.py  accuracy of the three approaches (one table per group of tardigrades)
+│   └── benchmark.py     speed and memory of the three approaches (GPU, CPU, ONNX)
 ├── scale_detector/      scale-bar detection and OCR
 ├── report/              PDF report generation
 └── estimate_biomass.py  geometry and biomass calculation
@@ -114,3 +147,9 @@ TarMass is licensed under the [GNU Affero General Public License v3.0](LICENSE) 
 [4] Hallas, T. E., & Yeates, G. W. (1972). Tardigrada of the soil and litter of a Danish beech forest. *Pedobiologia*.
 
 [5] Jennings, P. G. (1976). The Tardigrada of Signy Island, South Orkney Islands, with a note on the Rotifera. *British Antarctic Survey Bulletin*, 44, 1–25.
+
+[6] Sun, K., Xiao, B., Liu, D., & Wang, J. (2019). Deep high-resolution representation learning for human pose estimation. *CVPR*, pp. 5693–5703.
+
+[7] MMPose Contributors (2020). OpenMMLab pose estimation toolbox and benchmark. https://github.com/open-mmlab/mmpose
+
+[8] Yu, H., Xu, Y., Zhang, J., Zhao, W., Guan, Z., & Tao, D. (2021). AP-10K: A benchmark for animal pose estimation in the wild. *NeurIPS Datasets and Benchmarks*.
