@@ -1,7 +1,8 @@
 import numpy as np
-import onnx
 import pytest
-from onnx import TensorProto, helper
+
+onnx = pytest.importorskip("onnx")  # training requirements (export)
+from onnx import TensorProto, helper  # noqa: E402
 
 import keypoints_detector.config as cfg
 from keypoints_detector.onnx_utils import cpu_session

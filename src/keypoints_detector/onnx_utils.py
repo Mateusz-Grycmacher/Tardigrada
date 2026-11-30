@@ -2,14 +2,15 @@
 sessions."""
 import os
 
-import onnx
 import onnxruntime as ort
-import onnxslim
 import psutil
 
 
 def simplify(path):
     """Constant folding and removal of redundant nodes, in place."""
+    import onnx  # export only (training requirements); the app needs only onnxruntime
+    import onnxslim
+
     model = onnxslim.slim(onnx.load(str(path)))
     onnx.save(model, str(path))
     return path
