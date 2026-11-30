@@ -11,13 +11,12 @@ import numpy as np
 import pandas as pd
 import ujson
 from scipy.interpolate import interp1d
-from ultralytics import YOLO
 
 import keypoints_detector.config as cfg
 from keypoints_detector.kpt_rcnn.model import KeypointDetector
 from keypoints_detector.kpt_rcnn.predict import predict as predict_kpt_rcnn
 from keypoints_detector.kpt_rcnn.utils import calc_dimensions
-from keypoints_detector.yolo.predict import predict as predict_yolov8
+from keypoints_detector.yolo.predict import load_model as load_yolov8, predict as predict_yolov8
 from scale_detector.scale_detector import read_scale
 
 
@@ -115,12 +114,12 @@ def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None):
 
     inference_params = {
         "kpt_rcnn": {
-            "model": partial(KeypointDetector, tiling=True),
+            "model": partial(KeypointDetector, model_path=cfg.inference_model_path(cfg.RCNN_MODEL_PATH), tiling=True),
             "function": predict_kpt_rcnn
         },
 
         "yolov8": {
-            "model": partial(YOLO, cfg.YOLO_MODEL_PATH),
+            "model": load_yolov8,
             "function": predict_yolov8
         }
     }
@@ -203,7 +202,7 @@ def run_calc_mass(args, queue, stop, curve_fit_algorithm="quadratic"):
 
 def visualize(args):
     images_paths = prepare_paths(args)
-    model = KeypointDetector()
+    model = KeypointDetector(model_path=cfg.inference_model_path(cfg.RCNN_MODEL_PATH))
 
     for img_path in images_paths:
         try:

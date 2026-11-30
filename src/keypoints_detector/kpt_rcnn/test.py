@@ -1,13 +1,11 @@
-from pprint import pprint
-
 import torch
-from torchmetrics.detection.mean_ap import MeanAveragePrecision
 
 import keypoints_detector.config as cfg
 from keypoints_detector.kpt_rcnn.dataset import create_dataloaders
 from keypoints_detector.kpt_rcnn.model import KeypointDetector
 from keypoints_detector.kpt_rcnn.utils import calc_keypoint_ap, calc_oks
 from keypoints_detector.kpt_rcnn.utils import tensor2rgb
+from keypoints_detector.metrics import CLASS_NAMES, box_ap, evaluate, report
 
 
 def prepare_annotation_dict(annotation_dict):
@@ -21,17 +19,22 @@ def run_benchmark():
     model = KeypointDetector(tiling=True)
     results, predictions, targets, img_sizes = test(model, dataloader, tile_detector=True, class_metrics=True)
 
-    pprint(results)
+    print(f"Box AP {results['map']:.4f}, AP50 {results['map_50']:.4f}, AP per class "
+          + ", ".join(f"{n} {ap:.4f}" for n, ap in zip(CLASS_NAMES, results["map_per_class"]))
+          + f" | keypoint AP {results['kpt_map']:.4f}, AP50 {results['kpt_map_50']:.4f}, OKS {results['oks']:.4f}")
+    print(report(results))
 
 
 def test(model, dataloader_test, device=cfg.DEVICE, tile_detector=False, class_metrics=False):
-    mAP = MeanAveragePrecision(class_metrics=class_metrics, max_detection_thresholds=[1, 10, cfg.DETECTIONS_PER_IMG])
+    """Box AP and keypoint AP over the whole precision-recall curve, and the detection, classification, keypoint,
+    size and count metrics of metrics.evaluate at the score threshold of the model."""
     predictions, targets, img_sizes = [], [], []
 
     # low score threshold, so AP is computed over the whole precision-recall curve
-    detector = model.model if tile_detector else model
-    score_thresh = detector.roi_heads.score_thresh
-    detector.roi_heads.score_thresh = 0.05
+    # (a KeypointDetector applies it to its PyTorch or ONNX model, a bare KeypointRCNN has it in roi_heads)
+    detector, attr = (model, "box_score_thresh") if tile_detector else (model.roi_heads, "score_thresh")
+    score_thresh = getattr(detector, attr)
+    setattr(detector, attr, 0.05)
 
     with torch.no_grad():
         for i, data in enumerate(dataloader_test):
@@ -43,11 +46,14 @@ def test(model, dataloader_test, device=cfg.DEVICE, tile_detector=False, class_m
                 predictions.append(predicted_dict)
                 targets.append(prepare_annotation_dict(target))
 
-    detector.roi_heads.score_thresh = score_thresh
-    mAP.update(predictions, targets)
-    results = mAP.compute()
+    setattr(detector, attr, score_thresh)
+    results = {}
+    results["map"], results["map_50"], map_per_class, _ = box_ap(predictions, targets)
+    if class_metrics:
+        results["map_per_class"] = map_per_class
     results["oks"] = calc_oks(predictions, targets, img_sizes)
     results["kpt_map"], results["kpt_map_50"] = calc_keypoint_ap(predictions, targets, cfg.DETECTIONS_PER_IMG)
+    results.update(evaluate(predictions, targets, score_thresh))
 
     return results, predictions, targets, img_sizes
 

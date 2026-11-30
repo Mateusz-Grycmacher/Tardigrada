@@ -15,6 +15,7 @@ ujson==4.2.0
 ultralytics==8.0.203
 easyocr==1.4.1
 fpdf2==2.7.6
+onnxruntime==1.19.2  # CPU inference of the .onnx exports; the last version for Python 3.8
 
 ### training: see requirements-train.txt
 

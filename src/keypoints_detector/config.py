@@ -10,6 +10,14 @@ IMAGES_PATH = str(REPO_ROOT / "src/keypoints_detector/datasets/dataset_270/image
 SPLITS_DIR = str(REPO_ROOT / "src/keypoints_detector/splits")
 RCNN_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/kpt_rcnn/checkpoints/keypoints_detector_best.pth")
 YOLO_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/yolo/runs/pose/train/weights/best.pt")
+# without a GPU the app runs the .onnx file next to the weights (export_onnx.py) with onnxruntime, when it exists
+USE_ONNX = True
+
+
+def inference_model_path(model_path):
+    onnx_path = Path(model_path).with_suffix(".onnx")
+    return str(onnx_path) if USE_ONNX and DEVICE == "cpu" and onnx_path.is_file() else str(model_path)
+
 
 KEYPOINTS = 7
 INSTANCE_CATEGORY_NAMES = ['__background__', 'eutar_bla', 'heter_ech', 'eutar_tra']
@@ -61,5 +69,6 @@ FREEZE_LAYERS = ["backbone", "rpn", "roi_heads.box_head", "roi_heads.box_predict
 # INFERENCE
 RPN_SCORE_THRESH = 0.5
 BOX_SCORE_THRESH = 0.7
+YOLO_CONF_THRESH = 0.25  # the ultralytics default for predictions
 BOX_NMS_THRESH = 0.5
 DETECTIONS_PER_IMG = 300
