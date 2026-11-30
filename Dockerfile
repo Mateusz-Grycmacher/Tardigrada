@@ -1,30 +1,40 @@
-FROM nvidia/cuda:11.3.1-cudnn8-runtime-ubuntu20.04 AS build
+# TarMass app: Ubuntu 24.04, Python 3.12, torch with CUDA 12.1 (the wheels bring the CUDA libraries, the GPU is used
+# through the NVIDIA Container Toolkit, driver >= 530). A smaller, CPU-only image:
+#   docker compose build --build-arg TORCH_INDEX=https://download.pytorch.org/whl/cpu
+FROM ubuntu:24.04 AS build
 ARG DEBIAN_FRONTEND=noninteractive
+ARG TORCH_INDEX=https://download.pytorch.org/whl/cu121
 
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends apt-utils build-essential pkg-config libssl-dev libffi-dev libxcb-xinerama0 git \
-    python3.8 python3-dev python3.8-venv python3-pip && \
-    apt-get clean && rm -rf /var/lib/apt/lists/* && \
+    apt-get install -y --no-install-recommends python3 python3-venv python3-dev build-essential && \
+    rm -rf /var/lib/apt/lists/* && \
     python3 -m venv /opt/venv
-
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
-RUN pip install --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir ${TORCH_INDEX:+--extra-index-url $TORCH_INDEX} -r requirements.txt && \
+    pip install --no-cache-dir pytest==8.3.4
 
-FROM nvidia/cuda:11.3.1-base-ubuntu20.04
+FROM ubuntu:24.04
 ARG DEBIAN_FRONTEND=noninteractive
 WORKDIR /tarmass
 
-COPY --from=build /opt/venv /opt/venv
-ENV PATH="/opt/venv/bin:$PATH"
-ENV PYTHONPATH="/tarmass/src"
-ENV QTWEBENGINE_DISABLE_SANDBOX=1
-
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends apt-utils python3-opencv unzip python3 \
-    libxkbcommon-x11-0 libxcb-xinerama0 libxtst6 libasound2 && \
-    python3 -c "import easyocr ; easyocr.Reader(['en'])" && \
-    python -c "from torch.utils.model_zoo import load_url; load_url('https://download.pytorch.org/models/resnet50-11ad3fa6.pth')" && \
-    apt-get clean && rm -rf /var/lib/apt/lists/*
+    apt-get install -y --no-install-recommends python3 ca-certificates unzip xvfb xauth \
+    libgl1 libegl1 libglib2.0-0t64 libfontconfig1 libdbus-1-3 libnss3 libxcomposite1 libxdamage1 libxrandr2 \
+    libxtst6 libxi6 libxkbcommon0 libxkbcommon-x11-0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+    libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xfixes0 libxcb-xkb1 \
+    libxshmfence1 libxkbfile1 libxfixes3 libgssapi-krb5-2 libasound2t64 && \
+    rm -rf /var/lib/apt/lists/*
+
+COPY --from=build /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONPATH="/tarmass/src" \
+    QTWEBENGINE_DISABLE_SANDBOX=1 \
+    YOLO_CONFIG_DIR=/tmp/Ultralytics
+
+# OCR models of the scale detector, so the app works offline
+RUN python -c "import easyocr; easyocr.Reader(['en'], gpu=False)"
+
+CMD ["bash"]

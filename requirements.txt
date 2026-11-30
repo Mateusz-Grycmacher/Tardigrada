@@ -1,27 +1,24 @@
-### general
---extra-index-url https://download.pytorch.org/whl/cu113
-torch==1.12.1+cu113
---extra-index-url https://download.pytorch.org/whl/cu113
-torchvision==0.13.1+cu113
-matplotlib==3.6.3
-numpy==1.24.4
-opencv-python==4.10.0.84  # ultralytics 8.4 needs >= 4.7
-pandas==1.4.2
-PyYAML==6.0
-scikit-image==0.18.3
-scipy==1.10.0
-seaborn==0.11.2
-ujson==4.2.0
-ultralytics==8.4.223  # YOLO26
-easyocr==1.4.1
-fpdf2==2.7.6
-onnxruntime==1.19.2  # CPU inference of the .onnx exports; the last version for Python 3.8
-
-### training: see requirements-train.txt
-
-### gui
-pyqt5==5.14.1
-PyQtWebEngine==5.14.0
-
-### executable
-cx-Freeze==6.15.10
+# TarMass app (Python 3.10-3.12); training: requirements-train.txt.
+# torch from PyPI is built with CUDA 12.4 on Linux (NVIDIA driver >= 550). The torch index gives builds with CUDA 12.1
+# (driver >= 530, as in training and in the Docker image) or CPU-only builds, which are much smaller:
+#   pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu121   (or .../whl/cpu)
+# Without a GPU the app runs the ONNX exports of the models with onnxruntime.
+torch==2.5.1
+torchvision==0.20.1
+ultralytics==8.4.223
+onnxruntime==1.19.2
+easyocr==1.7.2
+numpy==1.26.4
+opencv-python==4.10.0.84
+opencv-python-headless==4.10.0.84
+matplotlib==3.9.2
+pandas==2.2.3
+pycocotools==2.0.8
+PyYAML==6.0.2
+scipy==1.14.1
+seaborn==0.13.2
+ujson==5.10.0
+fpdf2==2.8.1
+PyQt5==5.15.11
+PyQtWebEngine==5.15.7
+cx-Freeze==7.2.2
