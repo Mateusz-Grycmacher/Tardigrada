@@ -1,4 +1,5 @@
 import sys
+import zipfile
 from collections import OrderedDict
 from pathlib import Path
 from queue import Queue
@@ -16,6 +17,10 @@ class UI(CorrectionTool):
     """Application functionality base class"""
     def __init__(self):
         super().__init__()
+        icons_dir = self.find_file_dir("src/gui/icons")
+        if not icons_dir.is_dir() and (icons_dir.parent / "icons.zip").is_file():  # kept zipped in the repository
+            with zipfile.ZipFile(icons_dir.parent / "icons.zip") as icons:
+                icons.extractall(icons_dir.parent)
         uic.loadUi(str(self.find_file_dir("src/gui/app_window.ui")), self)
         self.initialize_scene()
         self.textbox = self.findChild(QTextEdit, "textEdit")

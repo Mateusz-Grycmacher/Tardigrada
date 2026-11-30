@@ -5,9 +5,14 @@ import cv2
 import numpy as np
 from easyocr import Reader
 
+import keypoints_detector.config as cfg
+
 
 @lru_cache(maxsize=2)
 def get_reader(gpu=False):
+    # the executable has the OCR models in models/easyocr, so it works offline; otherwise ~/.EasyOCR (downloaded once)
+    if cfg.FROZEN:
+        return Reader(['en'], gpu=gpu, model_storage_directory=str(cfg.MODELS_DIR / "easyocr"), download_enabled=False)
     return Reader(['en'], gpu=gpu)
 
 

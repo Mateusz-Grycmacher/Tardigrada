@@ -9,7 +9,7 @@ from estimate_biomass import run_inference, run_calc_mass
 from gui.main_window import UI
 from report.report import generate_report
 
-logging.basicConfig(level=logging.DEBUG, filename="logging.log")
+logging.basicConfig(level=logging.DEBUG, filename="logging.log", encoding="utf-8")
 
 
 class MainWindow(UI):
