@@ -103,7 +103,8 @@ def validate(model, device, imgs, targets, epoch_losses, losses_names):
 def add_tensorboard_scalars(epoch_metrics, epoch):
     global writer
     for name, value in epoch_metrics.items():
-        writer.add_scalar(name, value, epoch)
+        if np.size(value) == 1:  # skip per class lists
+            writer.add_scalar(name, float(value), epoch)
     writer.close()
 
 
@@ -151,8 +152,8 @@ def save_checkpoint(epoch, model, optimizer, scheduler, losses, checkpoint_name=
 def initialize_training_elements(args):
     start_epoch = 0
     model = keypoint_detector()
-    optimizer = torch.optim.SGD(model.parameters(),
-                                lr=cfg.LEARNING_RATE,
+    optimizer = torch.optim.SGD([p for p in model.parameters() if p.requires_grad],
+                                lr=cfg.LR_PER_IMAGE * cfg.BATCH_SIZE,  # linear scaling rule
                                 momentum=cfg.MOMENTUM,
                                 dampening=cfg.DAMPENING,
                                 weight_decay=cfg.WEIGHT_DECAY,
@@ -160,12 +161,12 @@ def initialize_training_elements(args):
 
     dataloaders = create_dataloaders(images_dir=args.images_directory,
                                      annotation_file=args.annotation_directory,
-                                     val_ratio=cfg.VAL_RATIO,
-                                     test_ratio=cfg.TEST_RATIO,
-                                     transform_train=cfg.TRANSFORM_TRAIN)
-    scheduler = lr_scheduler.MultiStepLR(optimizer,
-                                         milestones=cfg.MILESTONES,
-                                         gamma=cfg.GAMMA)
+                                     transform_train=cfg.TRANSFORM_TRAIN,
+                                     batch_size=cfg.BATCH_SIZE)
+    # linear warm-up during the first epochs, then steps at the milestones
+    warmup = lambda epoch: min(1.0, (epoch + 1) / (cfg.WARMUP_EPOCHS + 1))
+    steps = lambda epoch: cfg.GAMMA ** sum(epoch >= m for m in cfg.MILESTONES)
+    scheduler = lr_scheduler.LambdaLR(optimizer, lambda epoch: warmup(epoch) * steps(epoch))
 
     losses_names, losses = create_losses_dict()
 
@@ -187,7 +188,7 @@ def train(args):
     start_epoch, model, optimizer, dataloaders, scheduler, losses_names, losses = initialize_training_elements(args)
 
     start_total = time()
-    best_val_loss = float("inf")
+    best_kpt_map = -1.0
 
     for epoch in range(start_epoch, cfg.EPOCHS):
         start_timer = time()
@@ -216,8 +217,12 @@ def train(args):
         for loss_key in losses_names:
             losses[loss_key].append(np.asarray(epoch_losses[loss_key]).mean())
 
-        if args.save_best and epoch_mean_val_loss < best_val_loss:
-            best_val_loss = epoch_mean_val_loss
+        model.eval()
+        test_metrics = test(model, dataloaders["val"])[0]
+
+        # the best model has the highest keypoint AP on the validation set
+        if args.save_best and test_metrics["kpt_map"] > best_kpt_map:
+            best_kpt_map = test_metrics["kpt_map"]
             save_checkpoint(epoch, model, optimizer, scheduler, losses,
                             checkpoint_name=f"keypoints_detector_best.pth")
 
@@ -225,8 +230,6 @@ def train(args):
             save_checkpoint(epoch, model, optimizer, scheduler, losses,
                             checkpoint_name=f"checkpoint_{epoch}.pth")
 
-        model.eval()
-        test_metrics = test(model, dataloaders["val"])[0]
         add_tensorboard_scalars({key: value[-1] for key, value in epoch_losses.items()}, epoch)
         add_tensorboard_scalars(test_metrics, epoch)
 
@@ -235,7 +238,8 @@ def train(args):
                   f"training loss={losses['train_loss_total'][-1]:.5f}, "
                   f"validation loss={losses['val_loss_total'][-1]:.5f}, "
                   f"map_50={test_metrics['map_50']:.5f}, "
-                  f"oks={test_metrics['oks']:.10f}, "
+                  f"kpt_map_50={test_metrics['kpt_map_50']:.5f}, "
+                  f"kpt_map={test_metrics['kpt_map']:.5f}, "
                   f" time: {time() - start_timer}")
 
     save_checkpoint(cfg.EPOCHS - 1, model, optimizer, scheduler, losses)

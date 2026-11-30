@@ -1,10 +1,11 @@
-path: ../datasets  # replaced with an absolute path in train.py
-train: autosplit_train.txt
-val: autosplit_val.txt
-test:
+# path and the image lists are set in train.py from splits/{train,val,test}.txt
+path: ../datasets
+train: train.txt
+val: val.txt
+test: test.txt
 
 kpt_shape: [7, 3]
-flip_idx: []
+flip_idx: [0, 1, 2, 3, 4, 6, 5]  # a horizontal flip swaps the width points (right, left)
 
 names:
   0: 'eutar_bla'
