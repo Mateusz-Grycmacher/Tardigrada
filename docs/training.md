@@ -49,15 +49,35 @@ python test.py    # box and keypoint mAP on the val split (--split test for the 
 
 Training parameters are in `yolo/params.yaml`, the dataset definition in `yolo/tardi-pose.yaml`. The app loads `yolo/runs/pose/train/weights/best.pt`, so copy new weights there to use them.
 
+## YOLO + HRNet
+Two stages: a YOLO model finds the tardigrades (boxes and classes), a top-down keypoint model (HRNet, MMPose) places the keypoints in a crop of each box, so also a small tardigrade is seen at the full input size of the keypoint model (256×256). The length, width and biomass are computed as for the other models.
+
+```bash
+cd /tarmass/src/keypoints_detector
+python yolo/train.py -m yolov8l-pose -n roi                 # the detector: yolo/runs/roi/weights/best.pt
+python hrnet/train.py -c td-hm_hrnet-w32_tardigrade-256x256  # or td-hm_hrnet-w48_...; hrnet/work_dirs/<config>
+python hrnet/test.py --split val --boxes gt                  # keypoints on the true boxes
+python hrnet/export_onnx.py -m <work_dir>/hrnet_best.pth     # hrnet_best.onnx next to it
+python hrnet/test.py --split test --boxes roi -m <work_dir>/hrnet_best.onnx
+```
+
+- The app loads the detector from `yolo/runs/pose/roi/weights/best.pt` and the keypoint model from `hrnet/checkpoints/hrnet_best.pth` (with its config `hrnet_best.py`) or `hrnet_best.onnx` (`ROI_MODEL_PATH`, `HRNET_MODEL_PATH` in `config.py`); copy them there. Without a GPU or without MMPose the ONNX export is used. In the app the boxes of all photos are found first, then the detector leaves the GPU memory for the keypoint model.
+- The detector is YOLOv8l-pose at 1280: the largest one that trains with batch 2 on a 6 GB GPU (YOLOv8x-pose fits only with batch 1).
+- Configs (`hrnet/configs`): HRNet-W32 or W48 initialised with the AP-10K animal keypoint weights (MMPose has no insect weights for HRNet), UDP heatmaps with DARK decoding, flip test, rotation ±180° (any orientation under the microscope), box shift and scale (robustness to the detector boxes), the width points with weight 2 in the loss (the biomass grows with the square of the width). The keypoints and their flip pairs are in `hrnet/tardigrade.py`, the annotations are made by `hrnet/prepare_data.py` from the shared split.
+- `hrnet/topdown.py` crops the boxes and decodes the heatmaps without MMPose; it gives the same keypoints as MMPose.
+
 ## Evaluation metrics
-`kpt_rcnn/test.py` and `yolo/test.py` (`--split test`, `-m` for an `.onnx` export) report, besides the box and keypoint AP, the same metrics for both models (`src/keypoints_detector/metrics.py`), at the score threshold of the app (`BOX_SCORE_THRESH`, `YOLO_CONF_THRESH`):
+`kpt_rcnn/test.py`, `yolo/test.py` and `hrnet/test.py` (`--split test`, `-m` for an `.onnx` export) report, besides the box and keypoint AP, the same metrics for both models (`src/keypoints_detector/metrics.py`), at the score threshold of the app (`BOX_SCORE_THRESH`, `YOLO_CONF_THRESH`):
 
 - detection without classes: AP@[.5:.95] and AP50 (COCO, up to 300 detections per photo), precision, recall and F1;
 - classification of the detected objects: confusion matrix, accuracy, precision / recall / F1 per class;
 - keypoints: error in px and relative to the box diagonal, PCK@0.05 and PCK@0.1, error of each keypoint;
 - body length, width and biomass computed from the keypoints: mean and median relative error, bias (with the true class);
 - number of objects per photo: MAE and bias, also per class;
-- all of the above per object size (sqrt of the box area: below 75 px, 75–150 px, above 150 px), to check that small and large tardigrades are found equally well.
+- the width points: error along the body axis (is the width measured at the same place, behind the third pair of legs) and across it;
+- all of the above per object size (sqrt of the box area: below 75 px, 75–150 px, above 150 px) and per crowding (isolated, touching, overlapping another tardigrade), to check that small and crowded tardigrades are measured equally well.
+
+Length, width and biomass are computed by `morphometry.py`, the same code as in the app.
 
 ## CPU inference with ONNX Runtime
 Without a GPU the app runs the ONNX export of the model, if it exists next to the weights (`keypoints_detector_best.onnx`, `best.onnx`), with ONNX Runtime on the physical cores (`USE_ONNX` in `config.py`). The export gives the same detections as PyTorch.

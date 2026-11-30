@@ -16,6 +16,7 @@ from keypoints_detector.kpt_rcnn.model import KeypointDetector
 from keypoints_detector.kpt_rcnn.predict import predict as predict_kpt_rcnn
 from keypoints_detector.kpt_rcnn.utils import calc_dimensions
 from keypoints_detector.morphometry import biomass, spline_points
+from keypoints_detector.hrnet.predict import TopDownKeypointDetector, predict as predict_yolov8_hrnet
 from keypoints_detector.yolo.predict import load_model as load_yolov8, predict as predict_yolov8
 from scale_detector.scale_detector import read_scale
 
@@ -111,10 +112,25 @@ def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None):
         "yolov8": {
             "model": load_yolov8,
             "function": predict_yolov8
+        },
+
+        "yolov8_hrnet": {
+            "model": TopDownKeypointDetector,
+            "function": predict_yolov8_hrnet
         }
     }
 
     model = inference_params[model_name]["model"]()
+
+    detections = {}
+    if model_name == "yolov8_hrnet":
+        # two stages: the boxes of all photos first, then the detector leaves the GPU memory for the keypoint model
+        for i, img_path in enumerate(images_paths, start=1):
+            if stop():
+                break
+            detections[img_path] = model.detect(cv2.imread(str(img_path), 1))
+            queue.put(f"[{i}/{len(images_paths)}] Objects detected: {str(img_path)}\n")
+        model.release_roi_model()
 
     for i, img_path in enumerate(images_paths, start=1):
         if stop():
@@ -127,7 +143,10 @@ def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None):
             # each image can have a different magnification, so the scale is read per image
             scale = image_scale if image_scale is not None else read_scale(img, device=cfg.DEVICE)[0]
 
-            predicted = inference_params[model_name]["function"](model, img)
+            if img_path in detections:
+                predicted = inference_params[model_name]["function"](model, img, detections[img_path])
+            else:
+                predicted = inference_params[model_name]["function"](model, img)
 
             out_dict = {
                 "path": str(img_path),

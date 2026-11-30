@@ -60,6 +60,11 @@
                 <string>keypoint RCNN</string>
                </property>
               </item>
+              <item>
+               <property name="text">
+                <string>YOLOv8 + HRNet</string>
+               </property>
+              </item>
              </widget>
             </item>
             <item row="6" column="0">
