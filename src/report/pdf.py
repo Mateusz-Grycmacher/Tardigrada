@@ -1,8 +1,8 @@
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 from fpdf import FPDF
+from matplotlib.figure import Figure  # not pyplot: the report is made in a worker thread of the Qt app
 
 
 class ReportPDF(FPDF):
@@ -77,22 +77,23 @@ class ReportPDF(FPDF):
             "grid": True
         }
 
+        figure = Figure(figsize=plot_args.pop("figsize"))
+        ax = figure.add_subplot()
         if kind == "bar":
             data = self.df[class_name].value_counts()
-            fig = data.plot(kind=kind, rot=0, **plot_args)
+            data.plot(kind=kind, rot=0, ax=ax, **plot_args)
 
         elif kind == "hist":
             data = self.df[class_name]
-            fig = data.plot.hist(bins=self.get_bins_num(data), alpha=1.0, **plot_args)
-            plt.xlabel(f"{class_name} [{unit}]", fontsize=26)
+            data.plot.hist(bins=self.get_bins_num(data), alpha=1.0, ax=ax, **plot_args)
+            ax.set_xlabel(f"{class_name} [{unit}]", fontsize=26)
 
-        plt.ylabel("occurrence", fontsize=26)
-        plt.gca().yaxis.set_major_locator(mticker.MaxNLocator(integer=True))
+        ax.set_ylabel("occurrence", fontsize=26)
+        ax.yaxis.set_major_locator(mticker.MaxNLocator(integer=True))
 
-        fig.title.set_size(32)
+        ax.title.set_size(32)
         plot_dir = str(self.plots_path / f'{class_name}_plot.png')
-        fig.get_figure().savefig(plot_dir)
-        fig.cla()
+        figure.savefig(plot_dir)
 
         return plot_dir
 
@@ -103,7 +104,7 @@ class ReportPDF(FPDF):
         width_plot_dir = self.create_plot("hist", "width", "µm")
 
         output = {
-            "folder": str(Path(self.df.img_path.iloc[0]).name),
+            "folder": str(Path(self.df.img_path.iloc[0]).parent),
             "img_num": len(self.df.img_path.unique()),
             "animal_sum": len(self.df),
             "biomass_sum": round(self.df.biomass.sum(), 3),
