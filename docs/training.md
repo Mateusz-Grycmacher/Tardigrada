@@ -49,6 +49,33 @@ python test.py    # box and keypoint mAP on the val split (--split test for the 
 
 Training parameters are in `yolo/params.yaml`, the dataset definition in `yolo/tardi-pose.yaml`. The app loads `yolo/runs/pose/train/weights/best.pt`, so copy new weights there to use them.
 
+## Evaluation metrics
+`kpt_rcnn/test.py` and `yolo/test.py` (`--split test`, `-m` for an `.onnx` export) report, besides the box and keypoint AP, the same metrics for both models (`src/keypoints_detector/metrics.py`), at the score threshold of the app (`BOX_SCORE_THRESH`, `YOLO_CONF_THRESH`):
+
+- detection without classes: AP@[.5:.95] and AP50 (COCO, up to 300 detections per photo), precision, recall and F1;
+- classification of the detected objects: confusion matrix, accuracy, precision / recall / F1 per class;
+- keypoints: error in px and relative to the box diagonal, PCK@0.05 and PCK@0.1, error of each keypoint;
+- body length, width and biomass computed from the keypoints: mean and median relative error, bias (with the true class);
+- number of objects per photo: MAE and bias, also per class;
+- all of the above per object size (sqrt of the box area: below 75 px, 75–150 px, above 150 px), to check that small and large tardigrades are found equally well.
+
+## CPU inference with ONNX Runtime
+Without a GPU the app runs the ONNX export of the model, if it exists next to the weights (`keypoints_detector_best.onnx`, `best.onnx`), with ONNX Runtime on the physical cores (`USE_ONNX` in `config.py`). The export gives the same detections as PyTorch.
+
+```bash
+cd /tarmass/src/keypoints_detector
+python yolo/export_onnx.py                           # best.onnx next to best.pt
+python kpt_rcnn/export_onnx.py                       # keypoints_detector_best.onnx
+python kpt_rcnn/export_onnx.py -t 0.05 -s _eval     # export for the AP in the benchmark
+python yolo/benchmark_onnx.py                        # PyTorch vs ONNX on the CPU: size, time, mAP
+python kpt_rcnn/benchmark_onnx.py --threads 4        # the same for Keypoint R-CNN (--no_tiling, -n <images>)
+```
+
+- The YOLO export uses the image size the weights were trained with and a dynamic input, so a 4:3 photo is letterboxed with minimal padding (1280×960 at 1280) as with the `.pt` weights.
+- The Keypoint R-CNN score and NMS thresholds are fixed in the graph (saved in its metadata). The keypoint head runs on every box above the score threshold, so the app export uses `BOX_SCORE_THRESH`; a lower threshold makes it several times slower.
+- The exports are FP32: FP16 halves the file size, but on the CPU it was slower and changed the Keypoint R-CNN keypoints by a few pixels.
+- On a Ryzen 7 5800H, ONNX Runtime is about 10 % (YOLO) to 30 % (one Keypoint R-CNN pass) faster than PyTorch. On a slow CPU the model size matters much more: with 4 threads a 4:3 photo takes about 760 ms with YOLOv8m-pose at 1280, 320 ms with YOLOv8s-pose and 120 ms with YOLOv8n-pose, while Keypoint R-CNN with tiling runs about 13 passes of ResNet-50 per photo.
+
 ## Hyperparameter search
 Ray Tune search over training parameters (`--search_mode training`) or inference thresholds (`--search_mode inference`):
 

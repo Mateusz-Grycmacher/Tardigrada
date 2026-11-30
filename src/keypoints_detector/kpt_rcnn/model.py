@@ -1,3 +1,4 @@
+import logging
 from itertools import product
 
 import cv2
@@ -16,6 +17,8 @@ from torchvision.ops.misc import FrozenBatchNorm2d
 from torchvision.ops.feature_pyramid_network import LastLevelMaxPool
 
 import keypoints_detector.config as cfg
+
+OUTPUT_NAMES = ("boxes", "labels", "scores", "keypoints", "keypoints_scores")
 
 
 def resnet_fpn_extractor(backbone, trainable_layers=3):
@@ -118,20 +121,46 @@ class KeypointDetector:
             tiling=True
     ):
         self.model_path = model_path
-        self.device = device
+        # a .onnx file (kpt_rcnn/export_onnx.py) runs with onnxruntime on the CPU, a .pth checkpoint with PyTorch
+        self.backend = "onnx" if str(model_path).endswith(".onnx") else "torch"
+        self.device = "cpu" if self.backend == "onnx" else device
         self.rpn_score_thresh = rpn_score_thresh
-        self.box_score_thresh = box_score_thresh
         self.box_nms_thresh = box_nms_thresh
         self.tiling_nms_thresh = tiling_nms_thresh
         self.tile_grid_size = tile_grid_size
         self.tiling_overlap = tiling_overlap
+        self._box_score_thresh = box_score_thresh
         self.model = self.load_model()
+        self.box_score_thresh = box_score_thresh
         self.tiling = tiling
 
+    @property
+    def box_score_thresh(self):
+        return self._box_score_thresh
+
+    @box_score_thresh.setter
+    def box_score_thresh(self, value):
+        self._box_score_thresh = value
+        if self.backend == "torch":
+            self.model.roi_heads.score_thresh = value
+        elif value < float(self.onnx_metadata["box_score_thresh"]):
+            raise ValueError(f"the ONNX model was exported with box_score_thresh="
+                             f"{self.onnx_metadata['box_score_thresh']}, it can't return lower scores")
+
     def load_model(self):
+        if self.backend == "onnx":
+            from keypoints_detector.onnx_utils import cpu_session
+            session = cpu_session(self.model_path)
+            self.onnx_metadata = session.get_modelmeta().custom_metadata_map
+            for name in ("rpn_score_thresh", "box_nms_thresh"):  # fixed in the graph
+                if abs(float(self.onnx_metadata[name]) - getattr(self, name)) > 1e-6:
+                    logging.warning(f"{name}={getattr(self, name)} is ignored, the ONNX model was exported with "
+                                    f"{name}={self.onnx_metadata[name]}")
+            return session
+
         model = keypoint_detector(box_nms_thresh=self.box_nms_thresh,
                                   rpn_score_thresh=self.rpn_score_thresh,
-                                  box_score_thresh=self.box_score_thresh,
+                                  box_score_thresh=self._box_score_thresh,
                                   pretrained=False)
 
         checkpoint = torch.load(self.model_path, map_location=self.device)["model"]
@@ -140,10 +169,20 @@ class KeypointDetector:
 
         return model
 
+    def predict_tensor(self, image_tensor):
+        """Predictions for one (3, H, W) image tensor in [0, 1], as CPU tensors."""
+        if self.backend == "torch":
+            with torch.no_grad():
+                predicted = self.model([image_tensor.to(self.device)])[0]
+            return {key: val.cpu().detach() for key, val in predicted.items()}
+
+        outputs = self.model.run(None, {"image": image_tensor.cpu().numpy()})
+        predicted = {key: torch.from_numpy(val) for key, val in zip(OUTPUT_NAMES, outputs)}
+        keep = predicted["scores"] >= self._box_score_thresh
+        return {key: val[keep] for key, val in predicted.items()}
+
     def __call__(self, img):
-        image_tensor = func.to_tensor(img).to(self.device)
-        full_predicted = self.model([image_tensor])[0]
-        full_predicted = {key: val.cpu().detach() for key, val in full_predicted.items()}
+        full_predicted = self.predict_tensor(func.to_tensor(img))
 
         if self.tiling:
             tile_predicted = self.tile_prediction(img)
@@ -184,8 +223,7 @@ class KeypointDetector:
             x_min = int(col_centers[col] - half_tile_size)
             x_max = int(col_centers[col] + half_tile_size)
             img_crop = img_resized[y_min: y_max, x_min: x_max, :]
-            crop_tensor = func.to_tensor(img_crop).to(self.device)
-            predicted = self.model([crop_tensor])[0]
+            predicted = self.predict_tensor(func.to_tensor(img_crop))
 
             predicted["boxes"][:, [0, 2]] += x_min
             predicted["boxes"][:, [1, 3]] += y_min

@@ -13,3 +13,7 @@ tensorboard==2.18.0
 ray[tune]==2.40.0
 pyarrow==18.1.0  # newer versions need numpy 2
 matplotlib==3.9.2
+# ONNX export (export_onnx.py) and CPU benchmarks
+onnx==1.17.0
+onnxruntime==1.19.2
+onnxslim==0.1.48
