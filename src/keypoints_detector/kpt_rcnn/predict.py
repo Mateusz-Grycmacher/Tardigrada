@@ -5,7 +5,8 @@ import keypoints_detector.config as cfg
 
 
 def predict(model, img):
-    predicted = model(img)
+    """img: BGR (cv2.imread); the model is trained on RGB images"""
+    predicted = model(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
     bboxes = predicted["boxes"].numpy()
     labels = predicted["labels"].numpy().astype(np.uint8)
     scores = predicted["scores"].numpy()

@@ -58,7 +58,7 @@ def run_single(approach, backend, images, threads, model_paths=None):
     if approach == "kpt_rcnn":
         from keypoints_detector.kpt_rcnn.model import KeypointDetector
         model = KeypointDetector(model_path=paths[approach][0], tiling=True)
-        run = model
+        run = lambda img: model(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))  # noqa: E731 (trained on RGB)
     elif approach == "yolo":
         from keypoints_detector.yolo.predict import load_model, predict
         model = load_model(paths[approach][0])

@@ -201,6 +201,7 @@ class KeypointDetector:
         return {key: val[keep] for key, val in predicted.items()}
 
     def __call__(self, img):
+        """img: RGB numpy image (H, W, 3); kpt_rcnn/predict.py converts the BGR photos of the app"""
         full_predicted = self.predict_tensor(func.to_tensor(img))
 
         if self.tiling:
