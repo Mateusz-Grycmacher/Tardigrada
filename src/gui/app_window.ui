@@ -52,12 +52,17 @@
              <widget class="QComboBox" name="detectionComboBox">
               <item>
                <property name="text">
-                <string>YOLOv8m pose</string>
+                <string>YOLO26m pose</string>
                </property>
               </item>
               <item>
                <property name="text">
                 <string>keypoint RCNN</string>
+               </property>
+              </item>
+              <item>
+               <property name="text">
+                <string>YOLO26 + HRNet</string>
                </property>
               </item>
              </widget>

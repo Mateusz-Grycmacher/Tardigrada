@@ -12,13 +12,31 @@ from torchvision.models.detection.anchor_utils import AnchorGenerator
 from torchvision.models.detection.faster_rcnn import FastRCNNPredictor
 from torchvision.models.detection.keypoint_rcnn import KeypointRCNNPredictor
 from torchvision.models.resnet import resnet50
-from torchvision.ops import nms
+from torchvision.ops import box_area, nms
 from torchvision.ops.misc import FrozenBatchNorm2d
 from torchvision.ops.feature_pyramid_network import LastLevelMaxPool
 
 import keypoints_detector.config as cfg
+from keypoints_detector.kpt_rcnn.utils import load_checkpoint
 
 OUTPUT_NAMES = ("boxes", "labels", "scores", "keypoints", "keypoints_scores")
+
+
+def chunked_box_iou(boxes1, boxes2, chunk=16):
+    """torchvision box_iou computed for chunks of boxes1 (the ground truth boxes in the RPN matching). The same
+    result, but box_iou makes several [N, M, 2] tensors at once: with ~400k anchors and a photo with hundreds of
+    tardigrades that is more than a 6 GB GPU has."""
+    out = boxes1.new_empty((boxes1.shape[0], boxes2.shape[0]))
+    area2 = box_area(boxes2)
+    for i in range(0, boxes1.shape[0], chunk):
+        b1 = boxes1[i:i + chunk]
+        lt = torch.max(b1[:, None, :2], boxes2[:, :2])
+        rb = torch.min(b1[:, None, 2:], boxes2[:, 2:])
+        wh = (rb - lt).clamp_(min=0)
+        inter = wh[..., 0] * wh[..., 1]
+        del lt, rb, wh
+        out[i:i + chunk] = inter / (box_area(b1)[:, None] + area2 - inter)
+    return out
 
 
 def resnet_fpn_extractor(backbone, trainable_layers=3):
@@ -101,6 +119,7 @@ def keypoint_detector(num_classes=cfg.CLASSES_NUMBER,
         missing, unexpected = model.load_state_dict(state_dict, strict=False)
         assert sorted(missing) == sorted(skipped) and not unexpected, (missing, unexpected)
 
+    model.rpn.box_similarity = chunked_box_iou  # training only (anchor matching)
     model.roi_heads.box_predictor = FastRCNNPredictor(model.roi_heads.box_predictor.cls_score.in_features, num_classes)
     model.roi_heads.keypoint_predictor = KeypointRCNNPredictor(keypoint_layers[-1], num_keypoints)
 
@@ -163,7 +182,7 @@ class KeypointDetector:
                                   box_score_thresh=self._box_score_thresh,
                                   pretrained=False)
 
-        checkpoint = torch.load(self.model_path, map_location=self.device)["model"]
+        checkpoint = load_checkpoint(self.model_path, map_location=self.device)["model"]
         model.load_state_dict(checkpoint)
         model.eval().to(self.device)
 
@@ -182,6 +201,7 @@ class KeypointDetector:
         return {key: val[keep] for key, val in predicted.items()}
 
     def __call__(self, img):
+        """img: RGB numpy image (H, W, 3); kpt_rcnn/predict.py converts the BGR photos of the app"""
         full_predicted = self.predict_tensor(func.to_tensor(img))
 
         if self.tiling:

@@ -1,28 +1,29 @@
+import re
 from functools import lru_cache
 
 import cv2
 import numpy as np
 from easyocr import Reader
 
+import keypoints_detector.config as cfg
+
 
 @lru_cache(maxsize=2)
 def get_reader(gpu=False):
+    # the executable has the OCR models in models/easyocr, so it works offline; otherwise ~/.EasyOCR (downloaded once)
+    if cfg.FROZEN:
+        return Reader(['en'], gpu=gpu, model_storage_directory=str(cfg.MODELS_DIR / "easyocr"), download_enabled=False)
     return Reader(['en'], gpu=gpu)
 
 
 def change_to_um(text):
-    scales = {"um": 1,
-              "mm": 0.001,
-              "cm": 0.0001}
-
-    text = text.strip()
-    text = "".join(text.split())
-    text = text.replace(",", ".")
-
-    value, unit = float(text[:-2]), text[-2:]
-    value /= scales[unit]
-
-    return value
+    """Scale text (e.g. "200 um", "0,5 mm", "1000 m" when the OCR missed the "µ") in um, None if it is not a scale"""
+    scales = {"um": 1, "µm": 1, "mm": 1000, "cm": 10000, "m": 1}  # a single "m" after a number: "µ" not read
+    text = "".join(text.split()).replace(",", ".")
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)(um|µm|mm|cm|m)", text)
+    if match is None:
+        return None
+    return float(match.group(1)) * scales[match.group(2)]
 
 
 def calc_overlap_perc(bbox1, bbox2):
@@ -69,10 +70,14 @@ def filter_cnts(cnts, scale_pts):
 
 
 def simple_segmenter(img, scale_pts):
+    """Contours of the scale bar near the text: a bright field around the bar (the usual style), else a dark bar"""
     gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    ret, thresh = cv2.threshold(gray, 150, 255, cv2.THRESH_BINARY)
-    cnts, hier = cv2.findContours(thresh, cv2.RETR_TREE, cv2.CHAIN_APPROX_NONE)
-    cnts, bboxes_fit, bboxes = filter_cnts(cnts, scale_pts)
+    for thresh_type in (cv2.THRESH_BINARY, cv2.THRESH_BINARY_INV):
+        _, thresh = cv2.threshold(gray, 150 if thresh_type == cv2.THRESH_BINARY else 100, 255, thresh_type)
+        cnts, hier = cv2.findContours(thresh, cv2.RETR_TREE, cv2.CHAIN_APPROX_NONE)
+        cnts, bboxes_fit, bboxes = filter_cnts(cnts, scale_pts)
+        if bboxes:
+            break
 
     return cnts, bboxes_fit, bboxes, thresh
 
@@ -94,14 +99,14 @@ def select_bbox(bboxes, scale_pts, img):
 def read_scale(img, device="cpu", visualize=False):
     reader = get_reader(gpu=device in ("gpu", "cuda"))
     result = reader.readtext(img,
-                             allowlist=["u", "m", "c"] + [str(i) for i in range(10)],
+                             allowlist=["u", "m", "c", ".", ","] + [str(i) for i in range(10)],
                              slope_ths=5,
                              width_ths=5)
 
     text_threshold = 0.8
 
-    result = filter(lambda res: res[1][-1] == "m", result)
-    result = list(filter(lambda res: res[2] >= text_threshold, result))
+    # the texts that are a scale value with a unit
+    result = [res for res in result if res[2] >= text_threshold and change_to_um(res[1]) is not None]
 
     if len(result) == 0:
         return {"um": 0, "bbox": []}, img

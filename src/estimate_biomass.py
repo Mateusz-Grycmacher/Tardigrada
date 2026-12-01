@@ -10,13 +10,14 @@ import cv2
 import numpy as np
 import pandas as pd
 import ujson
-from scipy.interpolate import interp1d
 
 import keypoints_detector.config as cfg
 from keypoints_detector.kpt_rcnn.model import KeypointDetector
 from keypoints_detector.kpt_rcnn.predict import predict as predict_kpt_rcnn
 from keypoints_detector.kpt_rcnn.utils import calc_dimensions
-from keypoints_detector.yolo.predict import load_model as load_yolov8, predict as predict_yolov8
+from keypoints_detector.morphometry import biomass, spline_points
+from keypoints_detector.hrnet.predict import TopDownKeypointDetector, predict as predict_yolo_hrnet
+from keypoints_detector.yolo.predict import load_model as load_yolo, predict as predict_yolo
 from scale_detector.scale_detector import read_scale
 
 
@@ -32,11 +33,7 @@ def parse_args():
 
 def fit_spline(bbox, points, keypoints_num, queue, method="quadratic", num_pts_inter=30):
     try:
-        length_pts = points[: keypoints_num - 2]
-        distance = np.cumsum(np.sqrt(np.sum(np.diff(length_pts, axis=0) ** 2, axis=1)))
-        distance = np.insert(distance, 0, 0) / distance[-1]
-        interpolator = interp1d(distance, length_pts, kind=method, axis=0)
-        pts = interpolator(np.linspace(0, 1, num_pts_inter))
+        pts = spline_points(points, keypoints_num, method=method, num_pts_inter=num_pts_inter)
     except:
         error = "\nBspline error! No points correction added!\n" + traceback.format_exc()
         logging.error(error)
@@ -58,7 +55,6 @@ def calculate_mass(predicted, scale, img_path, curve_fit_algorithm="quadratic", 
         return pd.DataFrame(columns=["img_path", "id", "class", "length", "width", "biomass"]), []
 
     scale_ratio = scale["um"] / abs(scale["bbox"][0] - scale["bbox"][2])
-    density = 1.04
     results = []
     lengths_points = []
 
@@ -69,13 +65,8 @@ def calculate_mass(predicted, scale, img_path, curve_fit_algorithm="quadratic", 
         class_name = cfg.INSTANCE_CATEGORY_NAMES[predicted["labels"][i]]
 
         if np.isfinite(length) and np.isfinite(width) and width > 0:
-            R = length / width
-
-            # If the mass of the Echiniscus species is estimated, use different equation
-            if class_name == 'heter_ech':
-                mass = (1 / 12) * length * np.pi * (length / R) ** 2 * density * 10 ** -6  # [ug]
-            else:
-                mass = length * np.pi * (length / (2 * R)) ** 2 * density * 10 ** -6  # [ug]
+            # the Echiniscus species (Heterotardigrada) have a different equation
+            mass = float(biomass(length, width, class_name == "heter_ech"))  # [ug]
 
             info = {
                 "id": i,
@@ -118,13 +109,28 @@ def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None):
             "function": predict_kpt_rcnn
         },
 
-        "yolov8": {
-            "model": load_yolov8,
-            "function": predict_yolov8
+        "yolo": {
+            "model": load_yolo,
+            "function": predict_yolo
+        },
+
+        "yolo_hrnet": {
+            "model": TopDownKeypointDetector,
+            "function": predict_yolo_hrnet
         }
     }
 
     model = inference_params[model_name]["model"]()
+
+    detections = {}
+    if model_name == "yolo_hrnet":
+        # two stages: the boxes of all photos first, then the detector leaves the GPU memory for the keypoint model
+        for i, img_path in enumerate(images_paths, start=1):
+            if stop():
+                break
+            detections[img_path] = model.detect(cv2.imread(str(img_path), 1))
+            queue.put(f"[{i}/{len(images_paths)}] Objects detected: {str(img_path)}\n")
+        model.release_roi_model()
 
     for i, img_path in enumerate(images_paths, start=1):
         if stop():
@@ -137,7 +143,10 @@ def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None):
             # each image can have a different magnification, so the scale is read per image
             scale = image_scale if image_scale is not None else read_scale(img, device=cfg.DEVICE)[0]
 
-            predicted = inference_params[model_name]["function"](model, img)
+            if img_path in detections:
+                predicted = inference_params[model_name]["function"](model, img, detections[img_path])
+            else:
+                predicted = inference_params[model_name]["function"](model, img)
 
             out_dict = {
                 "path": str(img_path),
@@ -175,11 +184,15 @@ def run_calc_mass(args, queue, stop, curve_fit_algorithm="quadratic"):
             queue.put("Processing stopped.\n")
             break
 
-        annotation_dict = ujson.load(json_path.open("r"))
-        img_path = Path(annotation_dict["path"])
+        try:
+            annotation_dict = ujson.load(json_path.open("r"))
+            img_path = Path(annotation_dict["path"])
+        except Exception as e:  # not a file of the inference (or broken): skip it
+            log_error_and_queue(queue, f"[Error!] Skipping {json_path}: {e}")
+            continue
         image_scale = {
-            "um": annotation_dict["scale_value"],
-            "bbox": annotation_dict["scale_bbox"]
+            "um": annotation_dict.get("scale_value") or 0.0,
+            "bbox": annotation_dict.get("scale_bbox") or []
         }
         predicted = {"keypoints": [], "bboxes": [], "labels": []}
 

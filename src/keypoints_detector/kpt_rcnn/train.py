@@ -15,7 +15,7 @@ import keypoints_detector.config as cfg
 from keypoints_detector.kpt_rcnn.dataset import create_dataloaders
 from keypoints_detector.kpt_rcnn.model import keypoint_detector
 from keypoints_detector.kpt_rcnn.test import test
-from keypoints_detector.kpt_rcnn.utils import set_reproducibility_params, create_losses_dict
+from keypoints_detector.kpt_rcnn.utils import create_losses_dict, load_checkpoint, set_reproducibility_params
 
 set_reproducibility_params()
 writer = SummaryWriter("./runs/board_results")
@@ -145,7 +145,7 @@ def save_checkpoint(epoch, model, optimizer, scheduler, losses, checkpoint_name=
         'model': model.state_dict(),
         'optimizer': optimizer.state_dict(),
         'scheduler': scheduler.state_dict(),
-        'losses': losses,
+        'losses': {name: [float(v) for v in values] for name, values in losses.items()},  # loads with weights_only
     }, f"checkpoints/{checkpoint_name}")
 
 
@@ -171,7 +171,7 @@ def initialize_training_elements(args):
     losses_names, losses = create_losses_dict()
 
     if args.resume:
-        checkpoint = torch.load(args.resume_dir)
+        checkpoint = load_checkpoint(args.resume_dir)
         start_epoch = checkpoint["epoch"]
         model.load_state_dict(checkpoint['model'])
         optimizer.load_state_dict(checkpoint['optimizer'])

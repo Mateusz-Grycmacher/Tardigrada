@@ -1,4 +1,4 @@
-"""Export the YOLOv8-pose weights to ONNX (FP32) for CPU inference with onnxruntime.
+"""Export the YOLO-pose weights to ONNX (FP32) for CPU inference with onnxruntime.
 The .onnx file is saved next to the .pt file and can be loaded with YOLO(path, task="pose")."""
 from argparse import ArgumentParser
 from pathlib import Path

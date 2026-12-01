@@ -5,7 +5,7 @@ val: val.txt
 test: test.txt
 
 kpt_shape: [7, 3]
-flip_idx: [0, 1, 2, 3, 4, 6, 5]  # a horizontal flip swaps the width points (right, left)
+flip_idx: [0, 1, 2, 3, 4, 6, 5]  # a flip (horizontal or vertical) swaps the width points (right, left)
 
 names:
   0: 'eutar_bla'

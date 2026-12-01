@@ -1,6 +1,7 @@
-"""Model-agnostic evaluation of Keypoint R-CNN and YOLO, split into what can go wrong separately:
-detection (class-agnostic), classification of the detected objects, keypoint localisation, the body size and
-biomass computed from the keypoints (what the app reports), and the number of objects per image.
+"""Model-agnostic evaluation of the keypoint models (Keypoint R-CNN, YOLO, YOLO + HRNet), split into what can go
+wrong separately: detection (class-agnostic), classification of the detected objects, keypoint localisation
+(including where the width is measured), the body size and biomass computed from the keypoints exactly as the app
+does (morphometry.py), and the number of objects per image; for all objects and per object size and crowding.
 
 predictions / targets: one dict per image with "boxes" (N, 4) xyxy, "labels" (N,) as in
 cfg.INSTANCE_CATEGORY_NAMES (0 is the background), "keypoints" (N, K, >=2) and, for predictions, "scores" (N,).
@@ -18,6 +19,8 @@ from pycocotools.cocoeval import COCOeval
 from torchvision.ops import box_iou
 
 import keypoints_detector.config as cfg
+from keypoints_detector.kpt_rcnn.utils import calc_dimensions
+from keypoints_detector.morphometry import biomass, spline_points
 
 CLASS_NAMES = cfg.INSTANCE_CATEGORY_NAMES[1:]
 # keypoints along the body axis (head to the end) and the two width points (right, left), as in estimate_biomass.py
@@ -26,6 +29,11 @@ WIDTH_KPTS = slice(cfg.KEYPOINTS - 2, cfg.KEYPOINTS)
 # object size = sqrt(box area) in pixels of the original photo; in the dataset about a quarter of the objects is
 # below 75 px and a quarter above 150 px. Fixed edges, so the results of different runs and models can be compared.
 SIZE_BINS = {"small": (0, 75), "medium": (75, 150), "large": (150, float("inf"))}
+# crowding = the highest IoU of the box with another object's box: (lo, hi]. Objects that touch or overlap
+# (about 40 % of the dataset) may get keypoints of their neighbours, especially with crops (top-down models).
+CROWDING_BINS = {"isolated": (-1.0, 0.0), "touching": (0.0, 0.1), "overlapping": (0.1, 1.0)}
+GROUPS = {**{name: ("size", *edges) for name, edges in SIZE_BINS.items()},
+          **{name: ("crowd", *edges) for name, edges in CROWDING_BINS.items()}}
 
 
 def to_numpy(image_dict):
@@ -66,24 +74,6 @@ def match(prediction, target, iou_thresh=0.5):
             target_idx.append(t)
             used[t] = True
     return np.asarray(pred_idx, dtype=int), np.asarray(target_idx, dtype=int)
-
-
-def body_size(keypoints):
-    """Length (polyline through the axis keypoints) and width (distance of the width points) in pixels.
-    The app fits a spline through the axis points, so its length is slightly different."""
-    axis = keypoints[:, LENGTH_KPTS, :2]
-    length = np.linalg.norm(np.diff(axis, axis=1), axis=2).sum(axis=1)
-    width_pts = keypoints[:, WIDTH_KPTS, :2]
-    width = np.linalg.norm(width_pts[:, 0] - width_pts[:, 1], axis=1)
-    return length, width
-
-
-def biomass(length, width, labels):
-    """Biomass as in estimate_biomass.calculate_mass (the scale cancels out in the relative error)."""
-    ratio = length / np.maximum(width, 1e-9)
-    heter = labels == cfg.INSTANCE_CATEGORY_NAMES.index("heter_ech")
-    return np.where(heter, (1 / 12) * length * np.pi * (length / ratio) ** 2,
-                    length * np.pi * (length / (2 * ratio)) ** 2) * 1.04e-6
 
 
 def box_ap(predictions, targets, class_agnostic=False, max_dets=cfg.DETECTIONS_PER_IMG):
@@ -136,19 +126,94 @@ def f1(precision, recall):
 
 
 def box_size(boxes):
-    """sqrt of the box area: the object size used by SIZE_BINS."""
+    """sqrt of the box area: the object size used by the size groups."""
     boxes = np.asarray(boxes, dtype=np.float64).reshape(-1, 4)
     return np.sqrt(np.abs((boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1])))
 
 
-def operating_point_metrics(objects, unmatched_pred_size, image_counts, in_bin=lambda size: np.ones(len(size), bool)):
-    """Metrics at the score threshold for the objects whose size is in the bin: matched pairs and missed objects by
-    the true size, false detections by their own size (as COCO does), counts per photo of the objects in the bin."""
+def max_iou(boxes, other_boxes, same_set=False):
+    """Highest IoU of each box with the other boxes (crowding of the objects)."""
+    if len(boxes) == 0 or len(other_boxes) == 0:
+        return np.zeros(len(boxes))
+    iou = box_iou(torch.as_tensor(np.asarray(boxes, dtype=np.float32).reshape(-1, 4)),
+                  torch.as_tensor(np.asarray(other_boxes, dtype=np.float32).reshape(-1, 4))).numpy()
+    if same_set:
+        np.fill_diagonal(iou, 0)
+    return iou.max(axis=1)
+
+
+def body_measurements(keypoints, boxes, method="quadratic"):
+    """Length and width in pixels and the spline points of each object, as the app computes them
+    (estimate_biomass.calculate_mass: spline through the axis keypoints, the box corners if it can't be fitted;
+    NaN where the app skips the object)."""
+    lengths, widths, splines = [], [], []
+    for kpts, box in zip(keypoints, boxes):
+        try:
+            pts = spline_points(kpts, method=method)
+        except Exception:
+            pts = np.asarray(box, dtype=np.float64).reshape(2, 2)
+        length, width = calc_dimensions(pts, kpts[WIDTH_KPTS, :2], 1.0)
+        valid = np.isfinite(length) and np.isfinite(width) and width > 0
+        lengths.append(length if valid else np.nan)
+        widths.append(width if valid else np.nan)
+        splines.append(pts)
+    return np.asarray(lengths, dtype=np.float64), np.asarray(widths, dtype=np.float64), splines
+
+
+def axis_position(polyline, point):
+    """Position of the projection of a point on a polyline (fraction of its length) and the unit tangent there."""
+    a, b = polyline[:-1], polyline[1:]
+    seg = b - a
+    seg_len = np.linalg.norm(seg, axis=1)
+    t = np.clip(np.einsum("ij,ij->i", point - a, seg) / np.maximum(seg_len ** 2, 1e-12), 0, 1)
+    nearest = int(np.argmin(np.linalg.norm(a + t[:, None] * seg - point, axis=1)))
+    cumulative = np.concatenate([[0], np.cumsum(seg_len)])
+    position = (cumulative[nearest] + t[nearest] * seg_len[nearest]) / max(cumulative[-1], 1e-12)
+    return position, seg[nearest] / max(seg_len[nearest], 1e-12)
+
+
+def width_point_errors(true_kpts, pred_kpts, true_spline, true_length):
+    """Errors of the width points relative to the body length: along the body axis (is the width measured at the
+    same place, behind the third pair of legs), across it (the width itself), and of the position of the width
+    centre along the axis."""
+    true_w, pred_w = true_kpts[WIDTH_KPTS, :2], pred_kpts[WIDTH_KPTS, :2]
+    true_pos, tangent = axis_position(true_spline, true_w.mean(axis=0))
+    pred_pos, _ = axis_position(true_spline, pred_w.mean(axis=0))
+    normal = np.array([-tangent[1], tangent[0]])
+    diff = pred_w - true_w
+    length = max(true_length, 1e-9)
+    return (np.abs(diff @ tangent).mean() / length, np.abs(diff @ normal).mean() / length, abs(pred_pos - true_pos))
+
+
+# keypoint order of an axis read from the other end: the axis reversed and the width points swapped
+REVERSED = [*range(cfg.KEYPOINTS - 3, -1, -1), cfg.KEYPOINTS - 1, cfg.KEYPOINTS - 2]
+
+
+def axis_order(true_spline, pred_kpts):
+    """0: the predicted axis keypoints lie along the true axis in their order, 1: in the reversed order (head and end
+    swapped; the length is the same), 2: mixed (some of them swapped; the spline zigzags unless
+    morphometry.order_axis_points fixes it). Positions: projections on the true spline."""
+    positions = np.array([axis_position(true_spline, p)[0] for p in pred_kpts[LENGTH_KPTS, :2]])
+    steps = np.diff(positions)
+    return 0 if (steps > 0).all() else 1 if (steps < 0).all() else 2
+
+
+def group_masks(size, crowd):
+    """Membership of objects in each group of GROUPS: [lo, hi) of the size, (lo, hi] of the crowding."""
+    masks = {}
+    for name, (field, lo, hi) in GROUPS.items():
+        masks[name] = (size >= lo) & (size < hi) if field == "size" else (crowd > lo) & (crowd <= hi)
+    return masks
+
+
+def operating_point_metrics(objects, false_detections, counts, group=None):
+    """Metrics at the score threshold of all objects (group None) or of one group: matched pairs and missed objects
+    by the true object, false detections by their own box (as COCO does), counts per photo of the group."""
     n_classes = len(CLASS_NAMES)
-    found = objects["found"] & in_bin(objects["size"])
-    missed = ~objects["found"] & in_bin(objects["size"])
-    tp, fn = int(found.sum()), int(missed.sum())
-    fp = int(in_bin(unmatched_pred_size).sum())
+    in_group = objects["groups"][group] if group else np.ones(len(objects["found"]), dtype=bool)
+    fp_in_group = false_detections["groups"][group] if group else np.ones(len(false_detections["size"]), bool)
+    found, missed = objects["found"] & in_group, ~objects["found"] & in_group
+    tp, fn, fp = int(found.sum()), int(missed.sum()), int(fp_in_group.sum())
     precision = tp / (tp + fp) if tp + fp else 0.0
     recall = tp / (tp + fn) if tp + fn else 0.0
     results = {"n_objects": tp + fn, "det_precision": precision, "det_recall": recall, "det_f1": f1(precision, recall),
@@ -160,7 +225,7 @@ def operating_point_metrics(objects, unmatched_pred_size, image_counts, in_bin=l
     results["cls_accuracy"] = float(np.trace(confusion) / confusion.sum()) if confusion.sum() else float("nan")
     class_f1 = []
     for c, name in enumerate(CLASS_NAMES):
-        if confusion[c, :].sum() == 0 and confusion[:, c].sum() == 0:  # the class is not in this group of objects
+        if confusion[c, :].sum() == 0 and confusion[:, c].sum() == 0:  # the class is not in this group
             results[f"cls_precision_{name}"] = results[f"cls_recall_{name}"] = results[f"cls_f1_{name}"] = float("nan")
             continue
         cls_precision = confusion[c, c] / confusion[:, c].sum() if confusion[:, c].sum() else 0.0
@@ -175,17 +240,24 @@ def operating_point_metrics(objects, unmatched_pred_size, image_counts, in_bin=l
         results.update(kpt_err_px=float(err.mean()), kpt_err_norm=float(err_norm.mean()),
                        kpt_pck_05=float((err_norm < 0.05).mean()), kpt_pck_10=float((err_norm < 0.1).mean()),
                        kpt_err_norm_per_kpt=err_norm.mean(axis=0).tolist(),
-                       kpt_pck_10_per_kpt=(err_norm < 0.1).mean(axis=0).tolist())
+                       kpt_pck_10_per_kpt=(err_norm < 0.1).mean(axis=0).tolist(),
+                       width_along_err=float(np.nanmean(objects["width_along"][found])),
+                       width_across_err=float(np.nanmean(objects["width_across"][found])),
+                       width_position_err=float(np.nanmean(objects["width_position"][found])),
+                       kpt_err_norm_unordered=float(np.nanmean(objects["kpt_err_norm_unordered"][found])),
+                       axis_reversed_rate=float(np.mean(objects["axis_order"][found] == 1)),
+                       axis_mixed_rate=float(np.mean(objects["axis_order"][found] == 2)))
         for name in ("length", "width", "mass"):
             pred, true = objects[f"{name}_pred"][found], objects[f"{name}_true"][found]
-            relative = (pred - true) / np.maximum(np.abs(true), 1e-9)
-            results[f"{name}_mape"] = float(np.abs(relative).mean())
-            results[f"{name}_mdape"] = float(np.median(np.abs(relative)))
-            results[f"{name}_bias"] = float(relative.mean())
+            relative = (pred - true) / np.abs(true)
+            relative = relative[np.isfinite(relative)]  # objects the app skips (no valid size) are left out
+            if len(relative):
+                results[f"{name}_mape"] = float(np.abs(relative).mean())
+                results[f"{name}_mdape"] = float(np.median(np.abs(relative)))
+                results[f"{name}_bias"] = float(relative.mean())
 
-    pred_counts, true_counts = image_counts["pred"], image_counts["true"]  # (photos, classes, size bins + all)
-    bin_index = image_counts["bin"]
-    count_err = pred_counts[:, :, bin_index] - true_counts[:, :, bin_index]
+    column = list(GROUPS).index(group) if group else len(GROUPS)
+    count_err = counts["pred"][:, :, column] - counts["true"][:, :, column]  # (photos, classes)
     results["count_mae"] = float(np.abs(count_err.sum(axis=1)).mean())
     results["count_bias"] = float(count_err.sum(axis=1).mean())
     for c, name in enumerate(CLASS_NAMES):
@@ -193,10 +265,12 @@ def operating_point_metrics(objects, unmatched_pred_size, image_counts, in_bin=l
     return results
 
 
-def evaluate(predictions, targets, score_thresh, iou_thresh=0.5):
-    """All metrics for all objects (no suffix) and for each object size in SIZE_BINS (suffix _small, _medium, _large).
-    AP over the whole precision-recall curve, everything else at the operating point of the app
-    (scores >= score_thresh). Detections are matched to objects once, on the whole photo."""
+def evaluate(predictions, targets, score_thresh, iou_thresh=0.5, spline_method="quadratic"):
+    """All metrics for all objects (no suffix) and for each group of GROUPS (suffix _small, ..., _overlapping).
+    Box AP over the whole precision-recall curve (all objects and the size groups), everything else at the
+    operating point of the app (scores >= score_thresh). Detections are matched to objects once, on the whole photo.
+    Length, width and biomass are computed as in the app (spline_method as its curve fit algorithm), with the true
+    class, to keep the geometry apart from the classification."""
     predictions = [to_numpy(p) for p in predictions]
     targets = [to_numpy(t) for t in targets]
     results = {}
@@ -205,13 +279,10 @@ def evaluate(predictions, targets, score_thresh, iou_thresh=0.5):
     for size, ap, ap50 in zip(SIZE_BINS, ap_per_size, ap50_per_size):
         results[f"det_ap_{size}"], results[f"det_ap50_{size}"] = ap, ap50
 
-    n_classes, n_bins = len(CLASS_NAMES), len(SIZE_BINS)
-    bin_of = lambda size: np.digitize(size, [lo for lo, _ in list(SIZE_BINS.values())[1:]])  # index in SIZE_BINS
-    columns = ("size", "found", "true_label", "pred_label", "kpt_err", "kpt_err_norm",
-               "length_true", "length_pred", "width_true", "width_pred", "mass_true", "mass_pred")
-    objects = {key: [] for key in columns}
-    unmatched_pred_size = []
-    counts = {"pred": [], "true": []}  # per photo: (classes, size bins + all)
+    n_classes, heter = len(CLASS_NAMES), cfg.INSTANCE_CATEGORY_NAMES.index("heter_ech")
+    per_object = defaultdict(list)
+    false_size, false_crowd = [], []
+    counts = {"pred": [], "true": []}  # per photo: (classes, groups + all)
     for prediction, target in zip(predictions, targets):
         keep = prediction["scores"] >= score_thresh
         prediction = {key: val[keep] for key, val in prediction.items()}
@@ -219,54 +290,72 @@ def evaluate(predictions, targets, score_thresh, iou_thresh=0.5):
         pred_labels, true_labels = prediction["labels"].astype(int), target["labels"].astype(int)
         n = len(true_labels)
 
-        size = box_size(target["boxes"])
+        size, crowd = box_size(target["boxes"]), max_iou(target["boxes"], target["boxes"], same_set=True)
         found = np.zeros(n, dtype=bool)
         found[target_idx] = True
         pred_label = np.zeros(n, dtype=int)
         pred_label[target_idx] = pred_labels[pred_idx]
+        values = {key: np.full(n, np.nan) for key in ("length_true", "length_pred", "width_true", "width_pred",
+                                                      "mass_true", "mass_pred", "width_along", "width_across",
+                                                      "width_position", "axis_order", "kpt_err_norm_unordered")}
         kpt_err, kpt_err_norm = np.full((n, cfg.KEYPOINTS), np.nan), np.full((n, cfg.KEYPOINTS), np.nan)
-        dims = {key: np.full(n, np.nan) for key in columns[6:]}
         if len(pred_idx):
             pred_kpts = prediction["keypoints"][pred_idx, :, :2].astype(np.float64)
             true_kpts = target["keypoints"][target_idx, :, :2].astype(np.float64)
-            boxes = target["boxes"][target_idx].astype(np.float64)
-            diagonal = np.hypot(boxes[:, 2] - boxes[:, 0], boxes[:, 3] - boxes[:, 1])
+            true_boxes = target["boxes"][target_idx].astype(np.float64)
+            diagonal = np.hypot(true_boxes[:, 2] - true_boxes[:, 0], true_boxes[:, 3] - true_boxes[:, 1])
             kpt_err[target_idx] = np.linalg.norm(pred_kpts - true_kpts, axis=2)
             kpt_err_norm[target_idx] = kpt_err[target_idx] / np.maximum(diagonal[:, None], 1e-9)
-            for kind, kpts in (("true", true_kpts), ("pred", pred_kpts)):
-                length, width = body_size(kpts)
-                dims[f"length_{kind}"][target_idx], dims[f"width_{kind}"][target_idx] = length, width
-                # the true class for both, to isolate the geometry from the classification
-                dims[f"mass_{kind}"][target_idx] = biomass(length, width, true_labels[target_idx])
-        for key, value in (("size", size), ("found", found), ("true_label", true_labels), ("pred_label", pred_label),
-                           ("kpt_err", kpt_err), ("kpt_err_norm", kpt_err_norm), *dims.items()):
-            objects[key].append(value)
+            true_length, true_width, true_splines = body_measurements(true_kpts, true_boxes, spline_method)
+            pred_length, pred_width, _ = body_measurements(pred_kpts, prediction["boxes"][pred_idx], spline_method)
+            is_heter = true_labels[target_idx] == heter
+            for kind, length, width in (("true", true_length, true_width), ("pred", pred_length, pred_width)):
+                values[f"length_{kind}"][target_idx], values[f"width_{kind}"][target_idx] = length, width
+                values[f"mass_{kind}"][target_idx] = biomass(length, width, is_heter)
+            reversed_err = np.linalg.norm(pred_kpts[:, REVERSED] - true_kpts, axis=2) / diagonal[:, None]
+            values["kpt_err_norm_unordered"][target_idx] = np.minimum(kpt_err_norm[target_idx].mean(axis=1),
+                                                                      reversed_err.mean(axis=1))
+            for i, t in enumerate(target_idx):
+                (values["width_along"][t], values["width_across"][t],
+                 values["width_position"][t]) = width_point_errors(true_kpts[i], pred_kpts[i], true_splines[i],
+                                                                   true_length[i])
+                values["axis_order"][t] = axis_order(true_splines[i], pred_kpts[i])
+        for key, value in (("size", size), ("crowd", crowd), ("found", found), ("true_label", true_labels),
+                           ("pred_label", pred_label), ("kpt_err", kpt_err), ("kpt_err_norm", kpt_err_norm),
+                           *values.items()):
+            per_object[key].append(value)
 
         unmatched = np.setdiff1d(np.arange(len(pred_labels)), pred_idx)
+        # crowding of a detection among the other detections, as of an object among the other objects
         pred_size = box_size(prediction["boxes"])
-        unmatched_pred_size.append(pred_size[unmatched])
-        for kind, labels, sizes in (("pred", pred_labels, pred_size), ("true", true_labels, size)):
-            image = np.zeros((n_classes, n_bins + 1), dtype=int)
-            np.add.at(image, (labels - 1, bin_of(sizes)), 1)
-            image[:, n_bins] = image[:, :n_bins].sum(axis=1)
+        pred_crowd = max_iou(prediction["boxes"], prediction["boxes"], same_set=True)
+        false_size.append(pred_size[unmatched])
+        false_crowd.append(pred_crowd[unmatched])
+        for kind, labels, sizes, crowding in (("pred", pred_labels, pred_size, pred_crowd),
+                                              ("true", true_labels, size, crowd)):
+            image = np.zeros((n_classes, len(GROUPS) + 1), dtype=int)
+            for column, mask in enumerate(group_masks(sizes, crowding).values()):
+                np.add.at(image[:, column], labels[mask] - 1, 1)
+            np.add.at(image[:, -1], labels - 1, 1)
             counts[kind].append(image)
 
-    objects = {key: np.concatenate(val) for key, val in objects.items()}
-    unmatched_pred_size = np.concatenate(unmatched_pred_size)
+    objects = {key: np.concatenate(val) for key, val in per_object.items()}
+    objects["groups"] = group_masks(objects["size"], objects["crowd"])
+    false_detections = {"size": np.concatenate(false_size), "crowd": np.concatenate(false_crowd)}
+    false_detections["groups"] = group_masks(false_detections["size"], false_detections["crowd"])
     counts = {key: np.stack(val) for key, val in counts.items()}
 
-    results.update(operating_point_metrics(objects, unmatched_pred_size, dict(counts, bin=n_bins)))
-    for b, (name, (lo, hi)) in enumerate(SIZE_BINS.items()):
-        size_results = operating_point_metrics(objects, unmatched_pred_size, dict(counts, bin=b),
-                                               in_bin=lambda s, lo=lo, hi=hi: (s >= lo) & (s < hi))
-        results.update({f"{key}_{name}": val for key, val in size_results.items()})
+    results.update(operating_point_metrics(objects, false_detections, counts))
+    for group in GROUPS:
+        results.update({f"{key}_{group}": val for key, val in
+                        operating_point_metrics(objects, false_detections, counts, group).items()})
     return results
 
 
 def report(results):
-    """Readable summary of evaluate(): one column for all objects and one for each object size."""
+    """Readable summary of evaluate(): one column for all objects and one for each group (size, crowding)."""
     nan = float("nan")
-    groups = {"all": ""} | {f"{name} [{lo}, {hi})": f"_{name}" for name, (lo, hi) in SIZE_BINS.items()}
+    groups = {"all": ""} | {name: f"_{name}" for name in GROUPS}
     rows = [("objects", "n_objects", "{:.0f}"),
             ("detection AP (no classes)", "det_ap", "{:.4f}"), ("detection AP50", "det_ap50", "{:.4f}"),
             ("detection precision", "det_precision", "{:.4f}"), ("detection recall", "det_recall", "{:.4f}"),
@@ -275,20 +364,28 @@ def report(results):
             *[(f"class F1 {n}", f"cls_f1_{n}", "{:.4f}") for n in CLASS_NAMES],
             ("keypoint error px", "kpt_err_px", "{:.2f}"), ("keypoint error / diagonal", "kpt_err_norm", "{:.4f}"),
             ("PCK@0.05", "kpt_pck_05", "{:.4f}"), ("PCK@0.1", "kpt_pck_10", "{:.4f}"),
+            ("keypoint error, either axis end", "kpt_err_norm_unordered", "{:.4f}"),
+            ("axis reversed (head <-> end)", "axis_reversed_rate", "{:.4f}"),
+            ("axis keypoints mixed", "axis_mixed_rate", "{:.4f}"),
+            ("width points along axis / L", "width_along_err", "{:.4f}"),
+            ("width points across axis / L", "width_across_err", "{:.4f}"),
+            ("width position along axis / L", "width_position_err", "{:.4f}"),
             *[(f"{q} relative error {s}", f"{q}_{k}", "{:+.3f}" if k == "bias" else "{:.3f}")
               for q in ("length", "width", "mass") for k, s in (("mape", "mean"), ("mdape", "median"), ("bias", "bias"))],
             ("count per photo MAE", "count_mae", "{:.2f}"), ("count per photo bias", "count_bias", "{:+.2f}"),
             *[(f"count MAE {n}", f"count_mae_{n}", "{:.2f}") for n in CLASS_NAMES]]
     width = max(len(name) for name, *_ in rows) + 2
-    lines = ["".ljust(width) + "".join(group.rjust(18) for group in groups)]
+    lines = ["".ljust(width) + "".join(group.rjust(14) for group in groups)]
     for name, key, fmt in rows:
         if key is None:  # TP / FP / FN
             cells = ["{}/{}/{}".format(*(results.get(f"det_{k}{s}", "-") for k in ("tp", "fp", "fn")))
                      for s in groups.values()]
         else:
-            cells = [fmt.format(results.get(key + s, nan)) if results.get(key + s) is not None else "-"
-                     for s in groups.values()]
-        lines.append(name.ljust(width) + "".join(cell.rjust(18) for cell in cells))
+            cells = [fmt.format(results[key + s]) if key + s in results else "-" for s in groups.values()]
+        lines.append(name.ljust(width) + "".join(cell.rjust(14) for cell in cells))
+    lines.append("groups: " + ", ".join(f"{name} {'sqrt(box area)' if field == 'size' else 'max IoU with another object'}"
+                                        f" {'[' if field == 'size' else '('}{lo}, {hi}{')' if field == 'size' else ']'}"
+                                        for name, (field, lo, hi) in GROUPS.items()))
     lines.append("confusion matrix (all; rows true, columns predicted: " + ", ".join(CLASS_NAMES) + "): "
                  + str(results.get("cls_confusion")))
     lines.append("keypoint error / diagonal per keypoint (all): "

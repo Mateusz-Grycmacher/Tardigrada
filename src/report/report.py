@@ -11,9 +11,9 @@ from report.pdf import ReportPDF
 
 
 def draw_bbox_with_label(img, bbox, label, colour=(255, 0, 0)):
-    pt1 = tuple(bbox[:2].astype(np.uint32))
-    pt2 = tuple(bbox[2:].astype(np.uint32))
-    position = (int(bbox[0]), int(bbox[1]))
+    bbox = np.round(np.asarray(bbox, dtype=float)).astype(int)  # may be outside the image after a correction
+    pt1, pt2 = tuple(int(v) for v in bbox[:2]), tuple(int(v) for v in bbox[2:])
+    position = pt1
 
     img = cv2.rectangle(img.copy(), pt1, pt2, colour, 2)
     img = cv2.putText(img, label, position, cv2.FONT_HERSHEY_SIMPLEX,
@@ -31,6 +31,9 @@ def generate_images(result_df, report_path, queue, stop, args):
 
         img = cv2.imread(str(img_path))
         json_path = args.output_dir / f"{img_path.stem}.json"
+        if img is None or not json_path.is_file():  # not processed by the inference
+            queue.put(f"[Error!] Skipping {str(img_path)}: no image or no {json_path.name}.\n")
+            continue
         with json_path.open("r") as json_f:
             json_file = ujson.load(json_f)
 
@@ -41,14 +44,15 @@ def generate_images(result_df, report_path, queue, stop, args):
         std = df["biomass"].std()
 
         shift, dec = 50, 5  # shift the text from the border, round to 5 decimal places
-        info_dict = {"scale": (f"Scale: {json_file['scale_value']} um", (shift, shift)),
+        info_dict = {"scale": (f"Scale: {json_file.get('scale_value', 0)} um", (shift, shift)),
                      "number": (f"Animal number: {len(df)}", (shift, 100)),
                      "mass": (f"Total biomass: {round(biomass, dec)} ug", (shift, 150)),
                      "mean": (f"Animal mass mean: {round(mean, dec)} ug", (shift, 200)),
                      "std": (f"Animal mass std: {round(std, dec)} ug", (shift, 250))}
 
-        scale_bbox = np.array(json_file["scale_bbox"])
-        img = draw_bbox_with_label(img, scale_bbox, "scale", colour=(0, 255, 0))
+        scale_bbox = json_file.get("scale_bbox") or []
+        if len(scale_bbox) == 4:  # the scale may not have been found
+            img = draw_bbox_with_label(img, scale_bbox, "scale", colour=(0, 255, 0))
         for text, position in info_dict.values():
             img = cv2.putText(img, text, position,
                               cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2, cv2.LINE_AA)
@@ -76,7 +80,14 @@ def generate_report(args, icon_path, queue, stop):
     report_path.mkdir(parents=True)
     (report_path / "images").mkdir(parents=True, exist_ok=True)
 
-    result_df = pd.read_csv(args.output_dir / "results.csv")
+    results_path = args.output_dir / "results.csv"
+    try:
+        result_df = pd.read_csv(results_path)
+    except (FileNotFoundError, pd.errors.EmptyDataError):
+        result_df = pd.DataFrame()
+    if result_df.empty or "biomass" not in result_df:
+        queue.put(f"[Error!] No measurements in {results_path}, run 'Measure' first.\n")
+        return
     result_df.fitted_points = result_df.fitted_points.apply(lambda x: np.array(ast.literal_eval(x)))
 
     generate_pdf(result_df, report_path, icon_path, queue)
