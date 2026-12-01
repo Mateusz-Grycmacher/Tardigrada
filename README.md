@@ -76,6 +76,23 @@ image ──► scale detection ──► species detection + anatomical keypoin
 - **Dataset** published as a [GitHub release](https://github.com/Mateusz-Grycmacher/Tardigrada/releases/tag/v1.0.0)
 - Exploratory data analysis notebook (`kpt_rcnn/EDA.ipynb`)
 
+## Results
+
+Test split: 32 photos, 630 tardigrades, never used for training or model selection. Errors are relative to the manual measurement of each tardigrade; the time is per photo on an RTX 3060 Laptop GPU and on 4 threads of a Ryzen 7 5800H CPU (ONNX Runtime).
+
+| | Keypoint R-CNN | YOLO26-pose | **YOLO26 + HRNet** |
+|---|---|---|---|
+| detection recall / precision | 0.917 / 0.935 | 0.962 / 0.914 | 0.962 / 0.914 |
+| class accuracy | 0.998 | 0.998 | 0.998 |
+| length error, median | 2.2 % | 2.5 % | **1.3 %** |
+| width error, median | 6.7 % | 9.1 % | **5.0 %** |
+| biomass error, median | 13.6 % | 17.5 % | **10.6 %** |
+| biomass error, median, small tardigrades | 25.4 % | 28.0 % | **15.3 %** |
+| biomass bias | +22.3 % | −1.5 % | +1.7 % |
+| time, GPU / CPU | 2.0 s / 31.6 s | **0.05 s / 0.7 s** | 0.24 s / 2.3 s |
+
+YOLO26 + HRNet gives the most accurate keypoints and biomass, and YOLO26-pose is the fastest. All metrics, per object size and per crowding, are in [docs/training.md](docs/training.md#comparison-and-benchmark).
+
 See [docs/training.md](docs/training.md) for training instructions, and the [user manual](docs/user_manual.pdf) for the application.
 
 ## Getting started

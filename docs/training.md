@@ -32,7 +32,7 @@ The model starts from the torchvision COCO person keypoints weights (frozen Batc
 - the photos with the rare class (heter_ech) are drawn about 2× (`REPEAT_THRESH`, the same for YOLO);
 - in the app the photo is also processed in overlapping tiles, so small tardigrades are not lost.
 
-The best checkpoint has the highest keypoint AP on val. Training takes about 2.5–4 h.
+The best checkpoint has the highest keypoint AP on val (epoch 47 of 50: keypoint AP 0.543, AP50 0.717, box mAP50 0.982). Training takes about 1.3 h (about 90 s per epoch).
 
 ```bash
 cd /tarmass/src/keypoints_detector/kpt_rcnn
@@ -96,19 +96,29 @@ python benchmark.py --threads 4 -b cpu-onnx             # a slower computer
 ```
 
 - `compare_models.py` evaluates Keypoint R-CNN (with tiling), YOLO26-pose, YOLO26 + HRNet and HRNet on the true boxes with `metrics.py`, on the predictions of the app, and prints one table per group of tardigrades (all, sizes, crowding); `-o` saves it as Markdown and all metrics as CSV.
-Validation split (48 photos, 630 tardigrades, 30 Nov 2026; Keypoint R-CNN not trained yet), the app thresholds:
+Test split (32 photos, 630 tardigrades, 1 Dec 2026; checked once, after all models were trained and tuned on val), the app thresholds:
 
-| | YOLO26-pose | YOLO26 + HRNet | HRNet, true boxes |
+| | Keypoint R-CNN | YOLO26-pose | YOLO26 + HRNet | HRNet, true boxes |
+|---|---|---|---|---|
+| detection recall / precision | 0.917 / 0.935 | 0.962 / 0.914 | 0.962 / 0.914 | – |
+| class accuracy | 0.998 | 0.998 | 0.998 | – |
+| PCK@0.1 | 0.810 | 0.817 | 0.862 | 0.856 |
+| length error, median | 2.2 % | 2.5 % | 1.3 % | 1.3 % |
+| width error, median / bias | 6.7 % / +7.4 % | 9.1 % / −1.8 % | 5.0 % / −0.1 % | 4.9 % / −0.1 % |
+| biomass error, median / mean | 13.6 % / 39.2 % | 17.5 % / 25.4 % | 10.6 % / 17.4 % | 10.5 % / 17.6 % |
+| biomass bias | +22.3 % | −1.5 % | +1.7 % | +2.4 % |
+| biomass error, median, small / overlapping | 25.4 % / 12.8 % | 28.0 % / 19.8 % | 15.3 % / 15.7 % | 15.0 % / 16.8 % |
+| axis reversed / mixed | 6.1 % / 22.3 % | 14.2 % / 0.8 % | 10.2 % / 3.0 % | 10.6 % / 3.3 % |
+
+Keypoint R-CNN predicts each keypoint in a 56×56 heatmap of the box, so the three middle points of the body axis, which look alike, are often in a swapped order ("mixed"), and it places the width points too far apart (width +7.4 %, so biomass +22 %).
+
+Speed on an RTX 3060 Laptop GPU and an AMD Ryzen 7 5800H (4 threads, ONNX Runtime), 10 test photos:
+
+| | Keypoint R-CNN (with tiling) | YOLO26-pose | YOLO26 + HRNet |
 |---|---|---|---|
-| detection recall / precision | 0.965 / 0.946 | 0.965 / 0.946 | – |
-| class accuracy | 0.998 | 0.998 | – |
-| PCK@0.1 | 0.800 | 0.873 | 0.865 |
-| length error, median | 2.7 % | 1.2 % | 1.3 % |
-| width error, median | 7.8 % | 5.0 % | 4.8 % |
-| biomass error, median / mean | 16.2 % / 24.3 % | 10.4 % / 16.6 % | 10.2 % / 16.4 % |
-| biomass error, median, small / overlapping | 23.7 % / 21.2 % | 12.8 % / 10.6 % | 13.6 % / 11.9 % |
-| axis reversed / mixed | 16.4 % / 0.7 % | 9.9 % / 1.3 % | 10.0 % / 2.9 % |
-| time per photo (GPU) | 0.05 s | 0.20 s | – |
+| GPU, s / photo (GPU memory) | 2.02 (0.9 GB) | 0.05 (0.3 GB) | 0.24 (0.7 GB) |
+| CPU, PyTorch, s / photo | 49.7 | 0.54 | 2.83 |
+| CPU, ONNX Runtime, s / photo | 31.6 | 0.73 | 2.32 |
 
 - `benchmark.py` measures each approach as the app runs it: model loading, time per photo (YOLO26 + HRNet also per stage), peak GPU memory and the memory of the process; each combination runs in its own process. `--rcnn / --yolo / --hrnet` benchmark weights from other paths than `config.py`.
 
