@@ -56,3 +56,16 @@ def test_load_checkpoint(tmp_path, caplog):
     torch.save(state, tmp_path / "old.pth")
     loaded = load_checkpoint(tmp_path / "old.pth")
     assert loaded["epoch"] == 3 and "older checkpoint" in caplog.text
+
+
+@pytest.mark.parametrize("boxes_number", [0, 1, 7])
+def test_onnx_export_decode_matches_torchvision(boxes_number):
+    pytest.importorskip("onnx")
+    from torchvision.models.detection._utils import BoxCoder
+    from keypoints_detector.kpt_rcnn.export_onnx import _decode
+    coder = BoxCoder((10.0, 10.0, 5.0, 5.0))
+    boxes = torch.rand(boxes_number, 4) * 100
+    boxes[:, 2:] += boxes[:, :2] + 1
+    for codes in (torch.randn(boxes_number, 16), torch.randn(boxes_number, 4)):  # RoI heads (4 classes) and RPN
+        expected = coder.decode(codes, [boxes])
+        assert torch.allclose(_decode(coder, codes, [boxes]), expected.reshape(boxes_number, codes.shape[1] // 4, 4))
