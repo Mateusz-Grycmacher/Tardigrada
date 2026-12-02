@@ -106,3 +106,13 @@ def test_bbox_outside_image():
     img = np.zeros((50, 50, 3), np.uint8)
     out = draw_bbox_with_label(img, [-10.6, -3.2, 30.4, 60.9], "x")
     assert out.shape == img.shape and out.any() and not img.any()
+
+
+def test_report_of_a_folder_with_polish_letters(tmp_path, icon):
+    folder = tmp_path / "zdjęcia łódź"
+    folder.mkdir()
+    args = make_dataset(folder)
+    q = queue.Queue()
+    generate_report(args, icon, q, lambda: False)
+    assert (args.output_dir / "report/BiomassReport.pdf").stat().st_size > 1000
+    assert "[Error!]" not in drain(q)

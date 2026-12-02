@@ -13,9 +13,9 @@ from torch.utils.tensorboard import SummaryWriter
 
 import keypoints_detector.config as cfg
 from keypoints_detector.kpt_rcnn.dataset import create_dataloaders
-from keypoints_detector.kpt_rcnn.model import keypoint_detector
+from keypoints_detector.kpt_rcnn.model import keypoint_detector, load_checkpoint
 from keypoints_detector.kpt_rcnn.test import test
-from keypoints_detector.kpt_rcnn.utils import create_losses_dict, load_checkpoint, set_reproducibility_params
+from keypoints_detector.kpt_rcnn.utils import create_losses_dict, set_reproducibility_params
 
 set_reproducibility_params()
 writer = SummaryWriter("./runs/board_results")

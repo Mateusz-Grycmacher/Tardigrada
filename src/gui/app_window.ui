@@ -6,299 +6,896 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>1069</width>
-    <height>848</height>
+    <width>1280</width>
+    <height>800</height>
    </rect>
   </property>
   <property name="windowTitle">
    <string>TarMass</string>
   </property>
-  <property name="windowIcon">
-   <iconset>
-    <normaloff>icons/icon.png</normaloff>icons/icon.png</iconset>
-  </property>
-  <property name="autoFillBackground">
-   <bool>false</bool>
-  </property>
-  <property name="toolButtonStyle">
-   <enum>Qt::ToolButtonIconOnly</enum>
-  </property>
-  <property name="unifiedTitleAndToolBarOnMac">
-   <bool>false</bool>
-  </property>
   <widget class="QWidget" name="centralwidget">
-   <layout class="QGridLayout" name="gridLayout_2">
-    <item row="0" column="1">
-     <layout class="QGridLayout" name="gridLayout">
-      <item row="0" column="0">
-       <widget class="QTabWidget" name="tabWidget">
-        <property name="tabShape">
-         <enum>QTabWidget::Rounded</enum>
+   <layout class="QVBoxLayout" name="centralLayout">
+    <property name="spacing">
+     <number>0</number>
+    </property>
+    <property name="leftMargin">
+     <number>0</number>
+    </property>
+    <property name="topMargin">
+     <number>0</number>
+    </property>
+    <property name="rightMargin">
+     <number>0</number>
+    </property>
+    <property name="bottomMargin">
+     <number>0</number>
+    </property>
+    <item>
+     <widget class="QTabWidget" name="tabWidget">
+      <property name="currentIndex">
+       <number>0</number>
+      </property>
+      <property name="documentMode">
+       <bool>true</bool>
+      </property>
+      <widget class="QWidget" name="controlTab">
+       <attribute name="title">
+        <string>Analysis</string>
+       </attribute>
+       <layout class="QHBoxLayout" name="controlLayout" stretch="0,1">
+        <property name="spacing">
+         <number>12</number>
         </property>
-        <property name="currentIndex">
-         <number>1</number>
+        <property name="leftMargin">
+         <number>16</number>
         </property>
-        <property name="movable">
-         <bool>true</bool>
+        <property name="topMargin">
+         <number>14</number>
         </property>
-        <widget class="QWidget" name="controlTab">
-         <attribute name="title">
-          <string>Control</string>
-         </attribute>
-         <layout class="QGridLayout" name="gridLayout_4">
-          <item row="0" column="0">
-           <layout class="QGridLayout" name="gridLayout_3">
-            <item row="2" column="0">
-             <widget class="QComboBox" name="detectionComboBox">
-              <item>
-               <property name="text">
-                <string>YOLO26m pose</string>
-               </property>
-              </item>
-              <item>
-               <property name="text">
-                <string>keypoint RCNN</string>
-               </property>
-              </item>
-              <item>
-               <property name="text">
-                <string>YOLO26 + HRNet</string>
-               </property>
-              </item>
-             </widget>
-            </item>
-            <item row="6" column="0">
-             <widget class="QComboBox" name="scaleComboBox">
-              <item>
-               <property name="text">
-                <string>find-contours + heuristics</string>
-               </property>
-              </item>
-             </widget>
-            </item>
-            <item row="4" column="0">
-             <widget class="QComboBox" name="interpolationComboBox">
-              <item>
-               <property name="text">
-                <string>quadratic</string>
-               </property>
-              </item>
-              <item>
-               <property name="text">
-                <string>cubic</string>
-               </property>
-              </item>
-              <item>
-               <property name="text">
-                <string>slinear</string>
-               </property>
-              </item>
-             </widget>
-            </item>
-            <item row="3" column="0">
-             <widget class="QLabel" name="interpolationLabel">
-              <property name="text">
-               <string>Line interpolation algorithm</string>
-              </property>
-              <property name="wordWrap">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-            <item row="1" column="0">
-             <widget class="QLabel" name="detectionAlgLabel">
-              <property name="enabled">
-               <bool>true</bool>
-              </property>
-              <property name="text">
-               <string>Keypoints detecion algorithm</string>
-              </property>
-              <property name="wordWrap">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="0">
-             <widget class="QPushButton" name="inferenceButton">
-              <property name="text">
-               <string>Inference</string>
-              </property>
-              <property name="icon">
-               <iconset>
-                <normaloff>icons/geolocation.png</normaloff>icons/geolocation.png</iconset>
-              </property>
-             </widget>
-            </item>
-            <item row="5" column="0">
-             <widget class="QLabel" name="scaleAlgLabel">
-              <property name="text">
-               <string>Scale detection algorithm</string>
-              </property>
-              <property name="wordWrap">
-               <bool>true</bool>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="1">
-             <widget class="QPushButton" name="calculateButton">
-              <property name="text">
-               <string>Measure</string>
-              </property>
-              <property name="icon">
-               <iconset>
-                <normaloff>icons/calculator.png</normaloff>icons/calculator.png</iconset>
-              </property>
-             </widget>
-            </item>
-            <item row="6" column="2">
-             <widget class="QPushButton" name="clearButton">
-              <property name="text">
-               <string>Clear</string>
-              </property>
-             </widget>
-            </item>
-            <item row="0" column="2">
-             <widget class="QPushButton" name="reportButton">
-              <property name="text">
-               <string>Generate report</string>
-              </property>
-              <property name="icon">
-               <iconset>
-                <normaloff>icons/report.png</normaloff>icons/report.png</iconset>
-              </property>
-             </widget>
-            </item>
-            <item row="4" column="2">
-             <widget class="QPushButton" name="stopButton">
-              <property name="text">
-               <string>Stop process</string>
-              </property>
-              <property name="icon">
-               <iconset>
-                <normaloff>icons/minus-circle.png</normaloff>icons/minus-circle.png</iconset>
-              </property>
-             </widget>
-            </item>
-           </layout>
-          </item>
-          <item row="1" column="0">
-           <widget class="QTextEdit" name="textEdit">
-            <property name="readOnly">
+        <property name="rightMargin">
+         <number>16</number>
+        </property>
+        <property name="bottomMargin">
+         <number>14</number>
+        </property>
+        <item>
+         <layout class="QVBoxLayout" name="leftColumn" stretch="1,0">
+          <property name="spacing">
+           <number>12</number>
+          </property>
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
+           <widget class="QScrollArea" name="leftScroll">
+            <property name="widgetResizable">
              <bool>true</bool>
             </property>
-            <property name="acceptRichText">
-             <bool>false</bool>
+            <property name="horizontalScrollBarPolicy">
+             <enum>Qt::ScrollBarAlwaysOff</enum>
             </property>
+            <property name="minimumSize">
+             <size>
+              <width>378</width>
+              <height>0</height>
+             </size>
+            </property>
+            <property name="maximumSize">
+             <size>
+              <width>378</width>
+              <height>16777215</height>
+             </size>
+            </property>
+            <widget class="QWidget" name="leftPanel">
+             <layout class="QVBoxLayout" name="leftLayout">
+              <property name="spacing">
+               <number>12</number>
+              </property>
+              <property name="leftMargin">
+               <number>0</number>
+              </property>
+              <property name="topMargin">
+               <number>0</number>
+              </property>
+              <property name="rightMargin">
+               <number>0</number>
+              </property>
+              <property name="bottomMargin">
+               <number>0</number>
+              </property>
+              <item>
+               <widget class="QFrame" name="foldersCard">
+                <property name="card" stdset="0">
+                 <bool>true</bool>
+                </property>
+                <layout class="QVBoxLayout" name="foldersLayout">
+                 <property name="spacing">
+                  <number>6</number>
+                 </property>
+                 <property name="leftMargin">
+                  <number>16</number>
+                 </property>
+                 <property name="topMargin">
+                  <number>12</number>
+                 </property>
+                 <property name="rightMargin">
+                  <number>16</number>
+                 </property>
+                 <property name="bottomMargin">
+                  <number>14</number>
+                 </property>
+                 <item>
+                  <widget class="QLabel" name="foldersLabel">
+                   <property name="text">
+                    <string>Folders</string>
+                   </property>
+                   <property name="role" stdset="0">
+                    <string>heading</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QLabel" name="photosLabel">
+                   <property name="text">
+                    <string>Photos</string>
+                   </property>
+                   <property name="role" stdset="0">
+                    <string>hint</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <layout class="QHBoxLayout" name="photosLayout">
+                   <property name="spacing">
+                    <number>8</number>
+                   </property>
+                   <property name="leftMargin">
+                    <number>0</number>
+                   </property>
+                   <property name="topMargin">
+                    <number>0</number>
+                   </property>
+                   <property name="rightMargin">
+                    <number>0</number>
+                   </property>
+                   <property name="bottomMargin">
+                    <number>0</number>
+                   </property>
+                   <item>
+                    <widget class="QLineEdit" name="photosEdit">
+                     <property name="readOnly">
+                      <bool>true</bool>
+                     </property>
+                     <property name="placeholderText">
+                      <string>Not selected</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QPushButton" name="photosButton">
+                     <property name="text">
+                      <string>Browse…</string>
+                     </property>
+                    </widget>
+                   </item>
+                  </layout>
+                 </item>
+                 <item>
+                  <widget class="QLabel" name="resultsLabel">
+                   <property name="text">
+                    <string>Results</string>
+                   </property>
+                   <property name="role" stdset="0">
+                    <string>hint</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <layout class="QHBoxLayout" name="resultsLayout">
+                   <property name="spacing">
+                    <number>8</number>
+                   </property>
+                   <property name="leftMargin">
+                    <number>0</number>
+                   </property>
+                   <property name="topMargin">
+                    <number>0</number>
+                   </property>
+                   <property name="rightMargin">
+                    <number>0</number>
+                   </property>
+                   <property name="bottomMargin">
+                    <number>0</number>
+                   </property>
+                   <item>
+                    <widget class="QLineEdit" name="resultsEdit">
+                     <property name="readOnly">
+                      <bool>true</bool>
+                     </property>
+                     <property name="placeholderText">
+                      <string>Not selected</string>
+                     </property>
+                    </widget>
+                   </item>
+                   <item>
+                    <widget class="QPushButton" name="resultsButton">
+                     <property name="text">
+                      <string>Browse…</string>
+                     </property>
+                    </widget>
+                   </item>
+                  </layout>
+                 </item>
+                </layout>
+               </widget>
+              </item>
+              <item>
+               <widget class="QFrame" name="optionsCard">
+                <property name="card" stdset="0">
+                 <bool>true</bool>
+                </property>
+                <layout class="QVBoxLayout" name="optionsLayout">
+                 <property name="spacing">
+                  <number>6</number>
+                 </property>
+                 <property name="leftMargin">
+                  <number>16</number>
+                 </property>
+                 <property name="topMargin">
+                  <number>12</number>
+                 </property>
+                 <property name="rightMargin">
+                  <number>16</number>
+                 </property>
+                 <property name="bottomMargin">
+                  <number>14</number>
+                 </property>
+                 <item>
+                  <widget class="QLabel" name="optionsLabel">
+                   <property name="text">
+                    <string>Options</string>
+                   </property>
+                   <property name="role" stdset="0">
+                    <string>heading</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QLabel" name="detectionAlgLabel">
+                   <property name="text">
+                    <string>Detection model</string>
+                   </property>
+                   <property name="role" stdset="0">
+                    <string>hint</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QComboBox" name="detectionComboBox">
+                   <item>
+                    <property name="text">
+                     <string>YOLO26m pose</string>
+                    </property>
+                   </item>
+                   <item>
+                    <property name="text">
+                     <string>keypoint RCNN</string>
+                    </property>
+                   </item>
+                   <item>
+                    <property name="text">
+                     <string>YOLO26 + HRNet</string>
+                    </property>
+                   </item>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QLabel" name="scaleAlgLabel">
+                   <property name="text">
+                    <string>Scale detection</string>
+                   </property>
+                   <property name="role" stdset="0">
+                    <string>hint</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QComboBox" name="scaleComboBox">
+                   <item>
+                    <property name="text">
+                     <string>Scale bar classifier</string>
+                    </property>
+                   </item>
+                   <item>
+                    <property name="text">
+                     <string>Contours + rules (older)</string>
+                    </property>
+                   </item>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QLabel" name="interpolationLabel">
+                   <property name="text">
+                    <string>Body curve fit</string>
+                   </property>
+                   <property name="role" stdset="0">
+                    <string>hint</string>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QComboBox" name="interpolationComboBox">
+                   <item>
+                    <property name="text">
+                     <string>Quadratic</string>
+                    </property>
+                   </item>
+                   <item>
+                    <property name="text">
+                     <string>Cubic</string>
+                    </property>
+                   </item>
+                   <item>
+                    <property name="text">
+                     <string>Linear</string>
+                    </property>
+                   </item>
+                  </widget>
+                 </item>
+                </layout>
+               </widget>
+              </item>
+              <item>
+               <spacer name="leftSpacer">
+                <property name="orientation">
+                 <enum>Qt::Vertical</enum>
+                </property>
+                <property name="sizeType">
+                 <enum>QSizePolicy::Expanding</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>0</width>
+                  <height>10</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+             </layout>
+            </widget>
+           </widget>
+          </item>
+          <item>
+           <widget class="QFrame" name="runCard">
+            <property name="card" stdset="0">
+             <bool>true</bool>
+            </property>
+            <layout class="QVBoxLayout" name="runLayout">
+             <property name="spacing">
+              <number>8</number>
+             </property>
+             <property name="leftMargin">
+              <number>16</number>
+             </property>
+             <property name="topMargin">
+              <number>12</number>
+             </property>
+             <property name="rightMargin">
+              <number>16</number>
+             </property>
+             <property name="bottomMargin">
+              <number>14</number>
+             </property>
+             <item>
+              <widget class="QLabel" name="runLabel">
+               <property name="text">
+                <string>Run</string>
+               </property>
+               <property name="role" stdset="0">
+                <string>heading</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="inferenceButton">
+               <property name="text">
+                <string>  1.  Detect tardigrades</string>
+               </property>
+               <property name="role" stdset="0">
+                <string>primary</string>
+               </property>
+               <property name="toolTip">
+                <string>Find the tardigrades and the scale in all photos of the folder</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="calculateButton">
+               <property name="text">
+                <string>  2.  Measure</string>
+               </property>
+               <property name="role" stdset="0">
+                <string>step</string>
+               </property>
+               <property name="toolTip">
+                <string>Length, width and biomass of every tardigrade (results.csv)</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="reportButton">
+               <property name="text">
+                <string>  3.  Create report</string>
+               </property>
+               <property name="role" stdset="0">
+                <string>step</string>
+               </property>
+               <property name="toolTip">
+                <string>PDF report and photos with the results</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QPushButton" name="stopButton">
+               <property name="text">
+                <string>  Stop</string>
+               </property>
+               <property name="role" stdset="0">
+                <string>danger</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
            </widget>
           </item>
          </layout>
-        </widget>
-        <widget class="QWidget" name="correctionToolTab">
-         <attribute name="title">
-          <string>Correction tool</string>
-         </attribute>
-         <layout class="QGridLayout" name="gridLayout_5">
-          <item row="0" column="1">
-           <widget class="QPushButton" name="nextButton">
-            <property name="text">
-             <string>Next</string>
-            </property>
-            <property name="icon">
-             <iconset>
-              <normaloff>icons/arrow.png</normaloff>icons/arrow.png</iconset>
-            </property>
-           </widget>
-          </item>
-          <item row="5" column="2">
-           <widget class="QLabel" name="label_4">
-            <property name="text">
-             <string>File list</string>
-            </property>
-           </widget>
-          </item>
-          <item row="0" column="0">
-           <widget class="QPushButton" name="previousButton">
-            <property name="text">
-             <string>Previous</string>
-            </property>
-            <property name="icon">
-             <iconset>
-              <normaloff>icons/arrow-180.png</normaloff>icons/arrow-180.png</iconset>
-            </property>
-           </widget>
-          </item>
-          <item row="5" column="0">
-           <widget class="QPushButton" name="instanceButton">
-            <property name="text">
-             <string>Create instance</string>
-            </property>
-           </widget>
-          </item>
-          <item row="6" column="0" colspan="2">
+        </item>
+        <item>
+         <widget class="QFrame" name="logCard">
+          <property name="card" stdset="0">
+           <bool>true</bool>
+          </property>
+          <layout class="QVBoxLayout" name="logLayout">
+           <property name="spacing">
+            <number>8</number>
+           </property>
+           <property name="leftMargin">
+            <number>16</number>
+           </property>
+           <property name="topMargin">
+            <number>12</number>
+           </property>
+           <property name="rightMargin">
+            <number>16</number>
+           </property>
+           <property name="bottomMargin">
+            <number>14</number>
+           </property>
+           <item>
+            <layout class="QHBoxLayout" name="logHeader">
+             <property name="spacing">
+              <number>8</number>
+             </property>
+             <property name="leftMargin">
+              <number>0</number>
+             </property>
+             <property name="topMargin">
+              <number>0</number>
+             </property>
+             <property name="rightMargin">
+              <number>0</number>
+             </property>
+             <property name="bottomMargin">
+              <number>0</number>
+             </property>
+             <item>
+              <widget class="QLabel" name="logLabel">
+               <property name="text">
+                <string>Log</string>
+               </property>
+               <property name="role" stdset="0">
+                <string>heading</string>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <spacer name="logSpacer">
+               <property name="orientation">
+                <enum>Qt::Horizontal</enum>
+               </property>
+               <property name="sizeType">
+                <enum>QSizePolicy::Expanding</enum>
+               </property>
+               <property name="sizeHint" stdset="0">
+                <size>
+                 <width>10</width>
+                 <height>0</height>
+                </size>
+               </property>
+              </spacer>
+             </item>
+             <item>
+              <widget class="QPushButton" name="clearButton">
+               <property name="text">
+                <string>Clear log</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <widget class="QTextEdit" name="textEdit">
+             <property name="readOnly">
+              <bool>true</bool>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+      <widget class="QWidget" name="correctionToolTab">
+       <attribute name="title">
+        <string>Correction</string>
+       </attribute>
+       <layout class="QVBoxLayout" name="correctionLayout" stretch="0,1">
+        <property name="spacing">
+         <number>12</number>
+        </property>
+        <property name="leftMargin">
+         <number>16</number>
+        </property>
+        <property name="topMargin">
+         <number>12</number>
+        </property>
+        <property name="rightMargin">
+         <number>16</number>
+        </property>
+        <property name="bottomMargin">
+         <number>14</number>
+        </property>
+        <item>
+         <widget class="QFrame" name="toolsCard">
+          <property name="card" stdset="0">
+           <bool>true</bool>
+          </property>
+          <layout class="QHBoxLayout" name="toolsLayout">
+           <property name="spacing">
+            <number>6</number>
+           </property>
+           <property name="leftMargin">
+            <number>12</number>
+           </property>
+           <property name="topMargin">
+            <number>8</number>
+           </property>
+           <property name="rightMargin">
+            <number>12</number>
+           </property>
+           <property name="bottomMargin">
+            <number>8</number>
+           </property>
+           <item>
+            <widget class="QPushButton" name="previousButton">
+             <property name="text">
+              <string>  Previous</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="nextButton">
+             <property name="text">
+              <string>  Next</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="s1">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeType">
+              <enum>QSizePolicy::Fixed</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>10</width>
+               <height>10</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QPushButton" name="instanceButton">
+             <property name="text">
+              <string>  Add object</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="deleteButton">
+             <property name="text">
+              <string>  Delete</string>
+             </property>
+             <property name="toolTip">
+              <string>Delete the selected tardigrade (Delete)</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="s2">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeType">
+              <enum>QSizePolicy::Fixed</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>10</width>
+               <height>10</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QLabel" name="scaleValueLabel">
+             <property name="text">
+              <string>Scale value</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="NumberSpinBox" name="scaleSpinBox">
+             <property name="decimals">
+              <number>4</number>
+             </property>
+             <property name="maximum">
+              <double>1000000000.0</double>
+             </property>
+             <property name="minimumSize">
+              <size>
+               <width>90</width>
+               <height>0</height>
+              </size>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QComboBox" name="scaleUnitComboBox">
+             <property name="currentIndex">
+              <number>1</number>
+             </property>
+             <item>
+              <property name="text">
+               <string>nm</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>µm</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>mm</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>cm</string>
+              </property>
+             </item>
+            </widget>
+           </item>
+           <item>
+            <widget class="QLabel" name="scalePixelsLabel">
+             <property name="text">
+              <string>Scale pixels</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="NumberSpinBox" name="scalePixelsSpinBox">
+             <property name="suffix">
+              <string> px</string>
+             </property>
+             <property name="specialValueText">
+              <string>none</string>
+             </property>
+             <property name="decimals">
+              <number>1</number>
+             </property>
+             <property name="maximum">
+              <double>100000.0</double>
+             </property>
+             <property name="keyboardTracking">
+              <bool>false</bool>
+             </property>
+             <property name="toolTip">
+              <string>Length of the scale bar in pixels. Type it when the photo has no scale bar, or to correct the found one; none: no scale</string>
+             </property>
+             <property name="minimumSize">
+              <size>
+               <width>104</width>
+               <height>0</height>
+              </size>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="toolsSpacer">
+             <property name="orientation">
+              <enum>Qt::Horizontal</enum>
+             </property>
+             <property name="sizeType">
+              <enum>QSizePolicy::Expanding</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>10</width>
+               <height>0</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <widget class="QCheckBox" name="autosaveBox">
+             <property name="text">
+              <string>Save automatically</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <widget class="QPushButton" name="saveButton">
+             <property name="text">
+              <string>  Save</string>
+             </property>
+             <property name="toolTip">
+              <string>Save the changes (Ctrl+S)</string>
+             </property>
+            </widget>
+           </item>
+          </layout>
+         </widget>
+        </item>
+        <item>
+         <layout class="QHBoxLayout" name="imageLayout" stretch="1,0">
+          <property name="spacing">
+           <number>12</number>
+          </property>
+          <property name="leftMargin">
+           <number>0</number>
+          </property>
+          <property name="topMargin">
+           <number>0</number>
+          </property>
+          <property name="rightMargin">
+           <number>0</number>
+          </property>
+          <property name="bottomMargin">
+           <number>0</number>
+          </property>
+          <item>
            <widget class="QGraphicsView" name="graphicsView"/>
           </item>
-          <item row="5" column="1">
-           <widget class="QSpinBox" name="scaleSpinBox">
-            <property name="maximum">
-             <number>999999999</number>
-            </property>
-           </widget>
-          </item>
-          <item row="3" column="1">
-           <widget class="QLabel" name="label">
-            <property name="text">
-             <string>Scale value [ µm ]</string>
-            </property>
-           </widget>
-          </item>
-          <item row="6" column="2">
-           <widget class="QListWidget" name="imagesListWidget">
-            <property name="enabled">
+          <item>
+           <widget class="QFrame" name="photosCard">
+            <property name="card" stdset="0">
              <bool>true</bool>
             </property>
-            <property name="sizePolicy">
-             <sizepolicy hsizetype="Fixed" vsizetype="Expanding">
-              <horstretch>0</horstretch>
-              <verstretch>0</verstretch>
-             </sizepolicy>
+            <property name="minimumSize">
+             <size>
+              <width>230</width>
+              <height>0</height>
+             </size>
             </property>
-           </widget>
-          </item>
-          <item row="3" column="2">
-           <widget class="QPushButton" name="openImageButton">
-            <property name="text">
-             <string>Open selcted image</string>
+            <property name="maximumSize">
+             <size>
+              <width>230</width>
+              <height>16777215</height>
+             </size>
             </property>
-            <property name="icon">
-             <iconset>
-              <normaloff>icons/document.png</normaloff>icons/document.png</iconset>
-            </property>
-           </widget>
-          </item>
-          <item row="0" column="2">
-           <widget class="QCheckBox" name="autosaveBox">
-            <property name="text">
-             <string>AutoSave</string>
-            </property>
+            <layout class="QVBoxLayout" name="photosListLayout">
+             <property name="spacing">
+              <number>8</number>
+             </property>
+             <property name="leftMargin">
+              <number>14</number>
+             </property>
+             <property name="topMargin">
+              <number>12</number>
+             </property>
+             <property name="rightMargin">
+              <number>10</number>
+             </property>
+             <property name="bottomMargin">
+              <number>12</number>
+             </property>
+             <item>
+              <layout class="QHBoxLayout" name="photosHeader">
+               <property name="spacing">
+                <number>8</number>
+               </property>
+               <property name="leftMargin">
+                <number>0</number>
+               </property>
+               <property name="topMargin">
+                <number>0</number>
+               </property>
+               <property name="rightMargin">
+                <number>0</number>
+               </property>
+               <property name="bottomMargin">
+                <number>0</number>
+               </property>
+               <item>
+                <widget class="QLabel" name="photosListLabel">
+                 <property name="text">
+                  <string>Photos</string>
+                 </property>
+                 <property name="role" stdset="0">
+                  <string>heading</string>
+                 </property>
+                </widget>
+               </item>
+               <item>
+                <spacer name="photosSpacer">
+                 <property name="orientation">
+                  <enum>Qt::Horizontal</enum>
+                 </property>
+                 <property name="sizeType">
+                  <enum>QSizePolicy::Expanding</enum>
+                 </property>
+                 <property name="sizeHint" stdset="0">
+                  <size>
+                   <width>10</width>
+                   <height>0</height>
+                  </size>
+                 </property>
+                </spacer>
+               </item>
+               <item>
+                <widget class="QLabel" name="photosCountLabel">
+                 <property name="text">
+                  <string/>
+                 </property>
+                 <property name="role" stdset="0">
+                  <string>hint</string>
+                 </property>
+                </widget>
+               </item>
+              </layout>
+             </item>
+             <item>
+              <widget class="QListWidget" name="imagesListWidget">
+               <property name="toolTip">
+                <string>Double-click to open a photo</string>
+               </property>
+              </widget>
+             </item>
+            </layout>
            </widget>
           </item>
          </layout>
-        </widget>
-       </widget>
-      </item>
-     </layout>
+        </item>
+       </layout>
+      </widget>
+     </widget>
     </item>
    </layout>
   </widget>
   <widget class="QMenuBar" name="menubar">
-   <property name="geometry">
-    <rect>
-     <x>0</x>
-     <y>0</y>
-     <width>1069</width>
-     <height>22</height>
-    </rect>
-   </property>
    <widget class="QMenu" name="menuFile">
     <property name="title">
      <string>File</string>
@@ -308,78 +905,53 @@
     <addaction name="actionSave"/>
    </widget>
    <widget class="QMenu" name="menuHelp">
-    <property name="tearOffEnabled">
-     <bool>false</bool>
-    </property>
     <property name="title">
      <string>Help</string>
     </property>
-    <property name="icon">
-     <iconset>
-      <normaloff>icons/question.png</normaloff>icons/question.png</iconset>
-    </property>
-    <property name="toolTipsVisible">
-     <bool>true</bool>
-    </property>
     <addaction name="actionHelp"/>
+    <addaction name="actionAbout"/>
    </widget>
    <addaction name="menuFile"/>
    <addaction name="menuHelp"/>
   </widget>
-  <widget class="QStatusBar" name="statusbar"/>
-  <action name="actionOpen_Dir">
-   <property name="icon">
-    <iconset>
-     <normaloff>icons/folder.png</normaloff>icons/folder.png</iconset>
+  <widget class="QStatusBar" name="statusbar">
+   <property name="sizeGripEnabled">
+    <bool>false</bool>
    </property>
+  </widget>
+  <action name="actionOpen_Dir">
    <property name="text">
-    <string>Open Dir</string>
+    <string>Open photo folder…</string>
    </property>
   </action>
   <action name="actionChange_Save_Dir">
-   <property name="icon">
-    <iconset>
-     <normaloff>icons/folder.png</normaloff>icons/folder.png</iconset>
-   </property>
    <property name="text">
-    <string>Change Save Dir</string>
+    <string>Choose results folder…</string>
    </property>
   </action>
   <action name="actionSave">
-   <property name="icon">
-    <iconset>
-     <normaloff>icons/disk.png</normaloff>icons/disk.png</iconset>
-   </property>
    <property name="text">
     <string>Save</string>
    </property>
   </action>
-  <action name="actionSave_As">
-   <property name="icon">
-    <iconset>
-     <normaloff>icons/disk.png</normaloff>icons/disk.png</iconset>
-   </property>
-   <property name="text">
-    <string>Save As</string>
-   </property>
-  </action>
-  <action name="actionAppIcon">
-   <property name="icon">
-    <iconset>
-     <normaloff>../../../../../../../../.designer/backup/icon.jpg</normaloff>../../../../../../../../.designer/backup/icon.jpg</iconset>
-   </property>
-   <property name="text">
-    <string>AppIcon</string>
-   </property>
-  </action>
   <action name="actionHelp">
    <property name="text">
-    <string>User Manual</string>
+    <string>User manual</string>
+   </property>
+  </action>
+  <action name="actionAbout">
+   <property name="text">
+    <string>About TarMass</string>
    </property>
   </action>
  </widget>
- <resources>
-  <include location="fugue-icons-3.5.6/icons/arrow-180.png"/>
- </resources>
+ <customwidgets>
+  <customwidget>
+   <class>NumberSpinBox</class>
+   <extends>QDoubleSpinBox</extends>
+   <header>gui.utils</header>
+  </customwidget>
+ </customwidgets>
+ <resources/>
  <connections/>
 </ui>

@@ -1,6 +1,6 @@
 # Training
 
-The commands below use the paths of the Docker container (`./run_docker.sh`), where the repository is mounted at `/tarmass` and `PYTHONPATH=/tarmass/src`. The Docker image has the app requirements (`requirements.txt`: the app and the tests); training, HRNet and the ONNX export need the training requirements, in a Python 3.12 environment (or installed in the container). Outside Docker, run the commands from `src/keypoints_detector/...` instead of `/tarmass/src/keypoints_detector/...`:
+The commands below use the paths of the Docker container (`docker compose run --rm cpu bash`, or `gpu`), where the repository is mounted at `/tarmass` and `PYTHONPATH=/tarmass/src`. The Docker image has the app requirements (`requirements.txt`: the app and the tests); training, HRNet and the ONNX export need the training requirements, in a Python 3.12 environment (or installed in the container). Outside Docker, run the commands from `src/keypoints_detector/...` instead of `/tarmass/src/keypoints_detector/...`:
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
@@ -20,9 +20,26 @@ unzip /tmp/dataset_270.zip -d src/keypoints_detector/datasets
 
 This gives `datasets/dataset_270/{images,labels,Tardigrada_270.json}`.
 
+The photos were taken by **Jakub Buda** and **Krzysztof Zawierucha**. The dataset (photos and annotations) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): it may be used, shared and adapted for any purpose, also commercially, with credit to the authors and a link to the license, e.g.:
+
+> Tardigrade stereomicroscope photos by Jakub Buda and Krzysztof Zawierucha, annotations from the TarMass project (https://github.com/Mateusz-Grycmacher/Tardigrada), CC BY 4.0.
+
 All models use the same split, stored in `src/keypoints_detector/splits/{train,val,test}.txt` (190 / 48 / 32 images). It was made with `python src/keypoints_detector/split_dataset.py`: photos of one series stay in one split, and val and test contain all three classes.
 
 Paths are set in `src/keypoints_detector/config.py`. `python src/check_annotation.py` (or `-i <annotation json>`) checks the annotations for a wrong number of keypoints or keypoints outside the bounding box.
+
+## A new keypoint model on your own photos
+The models of the app are trained on `dataset_270` with the commands of the sections below. To use other photos:
+
+1. Annotate them in the COCO keypoints format, with the same categories (1 `eutar_bla`, 2 `heter_ech`, 3 `eutar_tra`) and 7 keypoints: 5 along the body axis (one end to the other), then the right and the left width point, behind the third pair of legs. Put them in a folder as `datasets/dataset_270`: `images/` and one `.json` file.
+2. Set `ANNOTATION_FILE_PATH` and `IMAGES_PATH` in `src/keypoints_detector/config.py`, and check the annotations with `python src/check_annotation.py`.
+3. Make a new split (it overwrites `splits/{train,val,test}.txt`) and the YOLO labels, from the repository root:
+   ```bash
+   python src/keypoints_detector/split_dataset.py --force
+   python -c "from keypoints_detector.yolo.train import convert_labels; convert_labels()"
+   ```
+4. Train YOLO26-pose (also the detector of YOLO + HRNet), then HRNet and / or Keypoint R-CNN, choose the model on val, and look at the test split once at the end (`compare_models.py`).
+5. Export the weights to ONNX (*CPU inference with ONNX Runtime*) and copy the weights and the export to the paths of `config.py` (`YOLO_MODEL_PATH`, `HRNET_MODEL_PATH`, `RCNN_MODEL_PATH`), where the app looks for them.
 
 ## Keypoint R-CNN
 The model starts from the torchvision COCO person keypoints weights (frozen BatchNorm, new box and keypoint predictors). Hyperparameters are in `src/keypoints_detector/config.py`:
@@ -72,6 +89,47 @@ python hrnet/test.py --split test --boxes roi -m <work_dir>/hrnet_best.onnx
 - Configs (`hrnet/configs`): HRNet-W32 or W48 initialised with the AP-10K animal keypoint weights (MMPose has no insect weights for HRNet), UDP heatmaps with DARK decoding, flip test, rotation ±180° (any orientation under the microscope), box shift and scale (robustness to the detector boxes), the width points with weight 2 in the loss (the biomass grows with the square of the width). The keypoints and their flip pairs are in `hrnet/tardigrade.py`, the annotations are made by `hrnet/prepare_data.py` from the shared split.
 - `hrnet/topdown.py` crops the boxes and decodes the heatmaps without MMPose; it gives the same keypoints as MMPose, except that the axis keypoint pairs (1–5, 2–4) are separated when both chose the same end of the body (a model unsure which end is the head puts a peak at both ends).
 - HRNet-W32: 210 epochs take about 4 h; the keypoint AP on val (MMPose, true boxes) reached 0.642 at epoch 130 and stayed there, so fewer epochs would do.
+
+## Scale bar classifier
+The app finds the scale bar of a photo with a gradient boosting model (scikit-learn) on the features of the bar candidates of `scale_detector/bar_detector.py`. It is trained on synthetic scales with exact labels. The synthetic set is not published; it is made from `dataset_270`.
+
+### How the synthetic scales are made
+`synthetic/scale_bars.py` draws a scale on a photo without one, so the ends of the bar are known exactly. Image `i` depends only on `--seed` and `i`, and gets the class `i % 5`, so the five classes are equally many:
+
+| class | what is drawn | label for the classifier |
+|---|---|---|
+| `bar` | a bar drawn as by a microscope program, with its value | bar |
+| `box_270` | a real scale box cut from a photo of dataset_270, rescaled 0.7–1.4× | bar |
+| `reticle` | an eyepiece scale: thin blurred lines with 50 or 100 divisions at any angle, sometimes a crosshair and a circle | not a bar |
+| `edge_ruler` | a ruler of a camera program in a dark strip along the bottom, "1 DIV : 0.01mm" | not a bar |
+| `none` | nothing | not a bar |
+
+1. **Scale boxes and empty backgrounds** (`synthetic/scale_assets.py`): the rule-based detector finds the white scale box in the photos of dataset_270. The box is cut out with the ends of its bar; its value comes from `scale_values_270.json`, read by eye. Boxes of one series look the same, so at most two of each look are used. The part of the photo above the box, or the whole photo if no bar is found, becomes a background.
+2. **Background**: 60 % a random crop (70–100 %) of such a photo, resized to 1000–2560 px, 40 % procedural (`synthetic/background.py`: colour from white to almost black or tinted, uneven light, texture, debris, fibres, air bubbles). Photos from the internet are not used.
+3. **Drawn bar** (`bar`): length 4–35 % of the photo width, at least 7–12× longer than thick; plain (55 %), with end caps (30 %) or with ticks (15 %); black, white, grey or coloured, with a colour that stands out of the background; on a filled, sometimes see-through box in 40 %. The value (5–2000 µm) is written above, below, beside or inside the bar in several fonts and forms ("200 µm", "200um", "0,5 mm", "100"), or left out; a box sometimes has another line of text. 84 % are horizontal, 8 % vertical, 8 % at an angle up to 60°; a horizontal bar is in a corner or at the bottom in 70 %. It is drawn at 3× and reduced, for the smooth edges of real ones.
+4. **Camera**: half of the images are reduced to 50–100 %, all pass through JPEG (quality 60–95).
+
+`annotations.json` has for each image the class, the two ends of the bar, the value and the style (colour, ends, box, angle, text). `--preview` saves contact sheets with the ends marked.
+
+**From images to training rows** (`collect_candidates.py`): `bar_detector.candidates` finds everything in the image that could be a bar, and each candidate is a row of features (length, thickness, straightness, caps, ticks, contrast, evenness, edges, nearby text, colour mask). A candidate is a positive example if both its ends are within 4 px or 4 % of the length of the drawn ones (`bar`, `box_270`), and a negative one otherwise: edges of objects, fibres, reticles, rulers. The angle and the place in the image are left out on purpose, as the drawn bars are mostly level and in a corner, and the model would learn the generator instead of the bars. The app accepts a candidate with a probability of at least 0.8 (`CLASSIFIER_THRESHOLD`).
+
+### Training
+From the images to the model of the app:
+
+```bash
+cd /tarmass/src
+python -m synthetic.scale_assets                              # datasets/scale_assets_270: the scale boxes and the backgrounds
+python -m synthetic.scale_bars -n 24 --preview -o /tmp/scale_preview   # a contact sheet to check first
+python -m synthetic.scale_bars -n 3000                        # datasets/synthetic_scale (about 700 MB)
+python scale_detector/collect_candidates.py synthetic /tmp/candidates.csv
+python scale_detector/train_classifier.py /tmp/candidates.csv # scale_detector/bar_classifier.json, used by the app
+python scale_detector/eval_synthetic.py --classifier          # recall and false detections per style
+```
+
+- `train_classifier.py` prints the AUC on the images left out (whole images, a fifth of them), then trains on all of them and saves the trees as JSON, so the app needs only NumPy. It overwrites the model of the app: give another file as the second argument to keep it.
+- `eval_synthetic.py` is on the images the final model was trained on, so it is not an independent test. For one, look at real photos: `python scale_detector/scan_images.py --classifier OUT_DIR PHOTO_DIR` saves a CSV and contact sheets of the found bars.
+- The fonts of the drawn values are those of the system (Linux paths in `FONTS` of `scale_bars.py`), so the images differ a little between computers with the same `--seed`.
+- The value next to the bar is read with EasyOCR, which is not trained here.
 
 ## Evaluation metrics
 `kpt_rcnn/test.py`, `yolo/test.py` and `hrnet/test.py` (`--split test`, `-m` for an `.onnx` export) report, besides the box and keypoint AP, the same metrics for both models (`src/keypoints_detector/metrics.py`), at the score threshold of the app (`BOX_SCORE_THRESH`, `YOLO_CONF_THRESH`):

@@ -1,29 +1,43 @@
-# ./run_docker.sh [cpu|gpu]; a CPU-only, smaller image: TORCH_INDEX=https://download.pytorch.org/whl/cpu docker compose build
-x-common-processing: &common-processing
-  image: tardigrada:latest
-  build:
-    context: .
-    args:
-      TORCH_INDEX: ${TORCH_INDEX:-https://download.pytorch.org/whl/cu121}
-  volumes:
-    - /tmp/.X11-unix:/tmp/.X11-unix
-    - .:/tarmass
+# docker compose run --rm cpu          the app (gpu: with an NVIDIA GPU)
+# docker compose run --rm cpu bash     a shell
+# TARMASS_DATA: a folder with photos, seen in the container as /data
+# TARMASS_UID, TARMASS_GID: the owner of the saved files, when `id -u` / `id -g` is not 1000
+x-app: &app
+  user: "${TARMASS_UID:-1000}:${TARMASS_GID:-1000}"
   stdin_open: true
   tty: true
-  network_mode: "host"
+  # X11: shared memory of Qt (ipc), and the host name the .Xauthority entries are bound to (network)
   ipc: host
+  network_mode: host
   environment:
-    DISPLAY: $DISPLAY
-  container_name: tarmass
+    DISPLAY: ${DISPLAY:-:0}
+    XAUTHORITY: /run/xauthority
+    HOME: /tmp
+    USER: tarmass
+  volumes:
+    - /tmp/.X11-unix:/tmp/.X11-unix:ro
+    - ${XAUTHORITY:-/dev/null}:/run/xauthority:ro
+    - .:/tarmass
+    - ${TARMASS_DATA:-.}:/data
 
 services:
-  processing-cpu:
-    <<: *common-processing
+  cpu:
+    <<: *app
+    image: tardigrada:cpu
     profiles: [cpu]
+    build:
+      context: .
+      args:
+        TORCH_INDEX: https://download.pytorch.org/whl/cpu
 
-  processing-gpu:
-    <<: *common-processing
+  gpu:
+    <<: *app
+    image: tardigrada:gpu
     profiles: [gpu]
+    build:
+      context: .
+      args:
+        TORCH_INDEX: https://download.pytorch.org/whl/cu121
     deploy:
       resources:
         reservations:

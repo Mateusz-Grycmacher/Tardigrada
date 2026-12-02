@@ -17,9 +17,19 @@ from torchvision.ops.misc import FrozenBatchNorm2d
 from torchvision.ops.feature_pyramid_network import LastLevelMaxPool
 
 import keypoints_detector.config as cfg
-from keypoints_detector.kpt_rcnn.utils import load_checkpoint
 
 OUTPUT_NAMES = ("boxes", "labels", "scores", "keypoints", "keypoints_scores")
+
+
+def load_checkpoint(path, map_location="cpu"):
+    """A training checkpoint (dict with "model", "optimizer", ...). Loaded with weights_only=True (the default from
+    torch 2.6); checkpoints saved before the losses were stored as floats also hold numpy arrays, so they are loaded
+    with weights_only=False (only for our own, trusted files)."""
+    try:
+        return torch.load(path, map_location=map_location, weights_only=True)
+    except Exception:
+        logging.warning(f"{path}: an older checkpoint, loaded with weights_only=False")
+        return torch.load(path, map_location=map_location, weights_only=False)
 
 
 def chunked_box_iou(boxes1, boxes2, chunk=16):

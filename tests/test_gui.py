@@ -87,7 +87,100 @@ def test_worker_error_frees_the_buttons(window, monkeypatch):
     assert w.stop_flag and not w.stop_proc_threads_flag
 
 
-def test_colours_stay_in_the_palette(window):
+def test_every_class_has_a_colour(window):
     w, *_ = window
-    for _ in range(5000):
-        w.random_qt_colour()
+    from gui.theme import CLASS_COLOURS
+    assert set(CLASS_COLOURS) == set(w.category_names.values())
+
+
+def test_names_in_the_lists_are_known(window):
+    w, *_ = window
+    for box, names in ((w.scaleComboBox, w.scale_methods), (w.interpolationComboBox, w.interpolation_methods),
+                       (w.detectionComboBox, w.models_names)):
+        assert [box.itemText(i) for i in range(box.count())] == list(names)
+    from gui.utils import InstanceWindow
+    dialog = InstanceWindow(str(w.find_file_dir("src/gui/instance_window.ui")))
+    box = dialog.comboBox
+    assert {box.itemText(i) for i in range(box.count())} == set(w.category_names)
+    assert w.spline_interpolation_algorithm == "quadratic" and w.scale_method == "classifier"
+
+
+def test_buttons_and_progress_follow_the_work(window):
+    w, *_ = window
+    w.set_running("Measuring")
+    assert not w.calculateButton.isEnabled() and w.stopButton.isEnabled()
+    w.textbox_print_msg("[2/5] Mass calculated: a.jpg\n")
+    assert (w.progress_bar.value(), w.progress_bar.maximum()) == (2, 5)
+    w.calc_mass_worker(lambda: False)  # ends, with an error or not
+    QApplication.processEvents()
+    assert w.calculateButton.isEnabled() and not w.stopButton.isEnabled() and w.status_label.text() == "Ready"
+
+
+def test_label_change_recolours_the_object(window):
+    w, *_ = window
+    from gui.theme import CLASS_COLOURS
+    rect = w.create_tardigrade("eutar_bla", [10, 10, 60, 60], [[20 + 5 * i, 30] for i in range(7)], 1)
+    label = rect.data(1).get_label()
+    w.recolour(label, "heter_ech")
+    colour = CLASS_COLOURS["heter_ech"].lower()
+    assert rect.pen().color().name() == colour and label.defaultTextColor().name() == colour
+    assert all(pt.childItems()[0].brush().color().name() == colour for pt in rect.data(1).get_keypoints())
+
+
+def test_next_opens_the_first_photo_first(window, tmp_path, monkeypatch):
+    w, _, cv2 = window
+    for k in range(2):
+        cv2.imwrite(str(tmp_path / f"{k}.jpg"), np.zeros((30, 40, 3), dtype=np.uint8))
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", staticmethod(lambda *a, **k: str(tmp_path)))
+    w.select_folder_in()
+    w.next_image()
+    assert w.current_image == 0 and not w.first_image and w.photosCountLabel.text() == "1 / 2"
+    w.next_image()
+    assert w.photosCountLabel.text() == "2 / 2"
+
+
+def test_scale_pixels(window, tmp_path, monkeypatch):
+    w, _, cv2 = window
+    for k in range(2):
+        cv2.imwrite(str(tmp_path / f"{k}.jpg"), np.zeros((300, 400, 3), dtype=np.uint8))
+        bbox = [10.5, 10, 110.5, 20] if k else []  # the first photo without a scale
+        (tmp_path / f"{k}.json").write_text(json.dumps({"path": str(tmp_path / f"{k}.jpg"), "scale_bbox": bbox,
+                                                        "scale_value": 200.0 if k else 0.0, "annotations": []}))
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", staticmethod(lambda *a, **k: str(tmp_path)))
+    w.select_folder_in()
+    w.select_folder_out()
+
+    def saved(k):
+        w.save_points()
+        data = json.loads((tmp_path / f"{k}.json").read_text())
+        x1, y1, x2, y2 = data["scale_bbox"] or [0, 0, 0, 0]
+        return data["scale_value"], max(x2 - x1, y2 - y1)
+
+    w.next_image()
+    assert w.scalePixelsSpinBox.value() == 0 and saved(0)[1] == 0
+    w.scaleSpinBox.setValue(500)
+    w.scalePixelsSpinBox.setValue(120)
+    assert saved(0) == (500, pytest.approx(120))
+    w.scaleSpinBox.setValue(0.25)
+    w.scaleUnitComboBox.setCurrentText("mm")
+    assert saved(0)[0] == pytest.approx(250)
+    w.next_image()
+    assert w.scaleUnitComboBox.currentText() == "µm" and w.scaleSpinBox.value() == 200
+    assert w.scalePixelsSpinBox.value() == 100 and saved(1) == (200, pytest.approx(100))  # opening changes nothing
+    w.scalePixelsSpinBox.setValue(6)  # shorter than the height of the box
+    assert saved(1)[1] == pytest.approx(6)
+    w.scalePixelsSpinBox.setValue(0)
+    assert saved(1)[1] == 0 and w.scale_item() is None
+
+
+def test_number_box_takes_a_point_and_a_comma(window):
+    from gui.utils import NumberSpinBox
+    box = NumberSpinBox()
+    box.setDecimals(4)
+    box.setMaximum(1000)
+    for text in ("0.5", "0,5"):
+        box.setValue(0)
+        assert box.validate(text, 3)[0] == 2
+        assert box.valueFromText(text) == 0.5
+    box.setValue(500)
+    assert box.text() == "500"

@@ -49,24 +49,31 @@ results in a PDF report. Every detection can be checked and corrected before the
 <h1>Installation instructions</h1>
 <ul class="indent">
   <li><b>Download</b><br>
-  The executable, the model weights and the dataset are published in the releases of the repository:<br>
+  The Windows installer, the model weights and the dataset are published in the releases of the repository:<br>
   <span class="cmd">https://github.com/Mateusz-Grycmacher/Tardigrada/releases</span></li>
   <li><b>Install from source</b><br>
   Clone the repository:<br>
   <span class="cmd">git clone https://github.com/Mateusz-Grycmacher/Tardigrada.git</span><br>
-  Build and run the Docker container:<br>
-  <span class="cmd">docker compose build</span><br>
-  <span class="cmd">./run_docker.sh</span> (CPU) or <span class="cmd">./run_docker.sh gpu</span> (GPU)<br>
-  and start the application in the container: <span class="cmd">cd src &amp;&amp; ./run_gui_app.py</span><br>
+  Build the Docker image and start the application (<span class="cmd">gpu</span> instead of
+  <span class="cmd">cpu</span> with an NVIDIA GPU):<br>
+  <span class="cmd">docker compose build cpu</span><br>
+  <span class="cmd">docker compose run --rm cpu</span><br>
+  With photos outside the repository (the folder is <span class="cmd">/data</span> in the application):<br>
+  <span class="cmd">TARMASS_DATA=~/photos docker compose run --rm cpu</span><br>
   Without Docker, install the packages in a Python environment:<br>
   <span class="cmd">pip install -r requirements.txt</span><br>
   To generate your own executable run (in <span class="cmd">src/</span>):<br>
   <span class="cmd">python3 setup.py build</span><br>
   The models found at the paths below and the text recognition models of the scale detector are copied to the
-  <span class="cmd">models</span> folder next to the executable.</li>
+  <span class="cmd">models</span> folder next to the executable.<br>
+  On Windows an installer can be made of it with Inno Setup 6: <span class="cmd">iscc installer.iss</span>. It installs
+  TarMass for the current user, without administrator rights. The log of the installed program is in
+  <span class="cmd">%LOCALAPPDATA%\TarMass\logging.log</span>.</li>
   <li><b>Model weights</b><br>
-  The weights of the detection models are not part of the repository; they can be trained as described in
-  <span class="cmd">docs/training.md</span>. The application looks for them at:
+  The weights of the detection models are not part of the repository. The Windows installer includes them; for the other
+  ways of running, unzip <span class="cmd">tarmass_weights.zip</span> from the releases in the repository folder. The
+  models were trained on <i>dataset_270</i> (190 photos for training, 48 for validation, 32 left out for the test), as
+  described in <span class="cmd">docs/training.md</span>. The application looks for them at:
   <table>
     <tr><th>model</th><th>weights (in <span class="cmd">src/keypoints_detector/</span>)</th></tr>
     <tr><td>YOLO26m pose (also the detector of YOLO26 + HRNet)</td><td><span class="cmd">yolo/runs/pose/train/weights/best.pt</span></td></tr>
@@ -79,24 +86,25 @@ results in a PDF report. Every detection can be checked and corrected before the
 <h1>User interface overview</h1>
 <p class="indent">The graphical user interface consists of two bookmarks.</p>
 <ul class="indent">
-  <li><b><i>Control</i></b><br>Allows the user to run and stop the detection of the animals, calculate the biomass,
-  generate the <i>PDF</i> report, set the algorithms and see the execution logs.</li>
-  <li><b><i>Correction tool</i></b><br>An annotation tool that enables the correction of the inference results, the
+  <li><b><i>Analysis</i></b><br>Allows the user to select the folders, set the algorithms, run and stop the detection of
+  the animals, calculate the biomass, create the <i>PDF</i> report and see the execution log. The progress is shown at
+  the bottom of the window.</li>
+  <li><b><i>Correction</i></b><br>An annotation tool that enables the correction of the inference results, the
   addition of new instances and setting the scale value.</li>
 </ul>
-<p class="indent">Pressing <i>File</i> on the <b><i>Menu Bar</i></b> one can open a new directory, change the save
-directory and save the current state. <i>Help</i> opens this manual.</p>
+<p class="indent">Pressing <i>File</i> on the <b><i>Menu Bar</i></b> one can open a photo folder, choose the results
+folder and save the current state. <i>Help</i> opens this manual and the information about the program.</p>
 
-<div class="figure"><img src="../images/manual_control_tab.png" style="width: 15cm" alt="Control bookmark">
-<p class="caption">The Control bookmark.</p></div>
+<div class="figure"><img src="../images/manual_control_tab.png" style="width: 15cm" alt="Analysis bookmark">
+<p class="caption">The Analysis bookmark.</p></div>
 
-<div class="figure"><img src="../images/manual_correction_tool.png" style="width: 15cm" alt="Correction tool bookmark">
-<p class="caption">The Correction tool bookmark.</p></div>
+<div class="figure"><img src="../images/manual_correction_tool.png" style="width: 15cm" alt="Correction bookmark">
+<p class="caption">The Correction bookmark. Every class has its own colour (bottom right).</p></div>
 
 <h1>Choosing the algorithms</h1>
-<p class="indent">In the <b><i>Control</i></b> bookmark (algorithm selection area):</p>
+<p class="indent">In the <b><i>Analysis</i></b> bookmark (<i>Options</i>):</p>
 <ul class="indent">
-  <li><b>Keypoints detection algorithm</b> – the model that detects, classifies and places the keypoints:
+  <li><b>Detection model</b> – the model that detects, classifies and places the keypoints:
   <table>
     <tr><th>model</th><th>when to use it</th></tr>
     <tr><td>YOLO26m pose</td><td>The fastest; a good choice for a computer without a GPU or for many images.</td></tr>
@@ -107,53 +115,63 @@ directory and save the current state. <i>Help</i> opens this manual.</p>
     close-up of each one. Slower than YOLO26m pose; recommended with a GPU.</td></tr>
   </table>
   The comparison of the models is in the <span class="cmd">README.md</span> of the repository.</li>
-  <li><b>Line interpolation algorithm</b> – the curve fitted through the 5 length keypoints: <i>quadratic</i>
-  (default), <i>cubic</i> or <i>slinear</i>.</li>
-  <li><b>Scale detection algorithm</b> – <i>find-contours + heuristics</i>: finds the scale bar and reads its value.</li>
+  <li><b>Body curve fit</b> – the curve fitted through the 5 length keypoints: <i>Quadratic</i>
+  (default), <i>Cubic</i> or <i>Linear</i>.</li>
+  <li><b>Scale detection</b>:
+  <ul>
+    <li><i>Scale bar classifier</i> (default) – finds the scale bar first (any colour, level or vertical), then reads the
+    value written next to it. The length of a slanted bar is underestimated: correct it in the <i>Correction</i> bookmark.</li>
+    <li><i>Contours + rules (older)</i> – finds the value first, then the bar near it.</li>
+  </ul></li>
 </ul>
 
 <h1>Usage</h1>
 <p class="indent"><b>PDF report generation steps:</b></p>
 <ul class="indent">
-  <li>in “<b><i>Menu Bar</i></b>” open “<b><i>File</i></b>”, click “<b><i>Open Dir</i></b>” and select the folder with your images</li>
-  <li>in “<b><i>Menu Bar</i></b>” open “<b><i>File</i></b>”, click “<b><i>Change Save Dir</i></b>” and select the directory where all result files will be saved</li>
-  <li>in the “<b><i>Control</i></b>” bookmark select the algorithms (see <i>Choosing the algorithms</i>) for
+  <li>in the “<b><i>Analysis</i></b>” bookmark click “<b><i>Browse…</i></b>” next to “<b><i>Photos</i></b>” and select the folder with your images (also in “<b><i>File</i></b>”)</li>
+  <li>click “<b><i>Browse…</i></b>” next to “<b><i>Results</i></b>” and select the directory where all result files will be saved</li>
+  <li>in “<b><i>Options</i></b>” select the algorithms (see <i>Choosing the algorithms</i>) for
     <ul>
       <li>animal detection, classification and keypoints estimation</li>
       <li>length keypoints spline fitting</li>
       <li>scale detection</li>
     </ul></li>
-  <li>click the “<b><i>Inference</i></b>” button</li>
-  <li>wait until an information confirming the successful completion of the algorithm appears in the logs area –
+  <li>click the “<b><i>Detect tardigrades</i></b>” button</li>
+  <li>wait until an information confirming the successful completion of the algorithm appears in the log –
   inside the save directory a single <b><i>json</i></b> file for every image file can be seen (with
   <i>YOLO26 + HRNet</i> the logs first list the detection in every image, then the keypoints)</li>
-  <li>go to the “<b><i>Correction tool</i></b>” bookmark and fix incorrectly annotated objects</li>
-  <li>go back to the “<b><i>Control</i></b>” bookmark and click the “<b><i>Measure</i></b>” button</li>
-  <li>wait until an information confirming the successful completion of the algorithm appears in the logs area –
+  <li>go to the “<b><i>Correction</i></b>” bookmark and fix incorrectly annotated objects</li>
+  <li>go back to the “<b><i>Analysis</i></b>” bookmark and click the “<b><i>Measure</i></b>” button</li>
+  <li>wait until an information confirming the successful completion of the algorithm appears in the log –
   inside the save directory the <b><i>results.csv</i></b> file with the calculated lengths, widths and biomass of
   every classified animal appears</li>
-  <li>click the “<b><i>Generate report</i></b>” button</li>
-  <li>wait until an information confirming the successful completion of the algorithm appears in the logs area –
+  <li>click the “<b><i>Create report</i></b>” button</li>
+  <li>wait until an information confirming the successful completion of the algorithm appears in the log –
   inside the save directory the <b><i>report</i></b> folder is generated with the final results</li>
-  <li>to stop any process press the “<b><i>Stop process</i></b>” button</li>
-  <li>to clear the logs area press the “<b><i>Clear</i></b>” button</li>
+  <li>to stop any process press the “<b><i>Stop</i></b>” button</li>
+  <li>to clear the log press the “<b><i>Clear log</i></b>” button</li>
 </ul>
 
-<p class="indent"><b>Correction tool usage:</b></p>
+<p class="indent"><b>Correction:</b></p>
 <ul class="indent">
-  <li>select the image from the “<b><i>File list</i></b>” on the right</li>
-  <li>press “<b><i>Open selected image</i></b>” – the image should appear in the image edition area</li>
+  <li>double-click a photo in the “<b><i>Photos</i></b>” list on the right to open it</li>
   <li>moving between the images is available, using the “<b><i>Previous</i></b>” and “<b><i>Next</i></b>” buttons</li>
   <li>to move a bounding box or a keypoint, left-press the mouse and drag</li>
   <li>to resize a bounding box double-left-click inside the area of the rectangle and move the mouse – only the
   bottom right vertex is movable</li>
   <li>to change the label of an instance double-click inside the label area until the proper label appears</li>
-  <li>to change the scale value click the up/down arrows or type the number in the “<b><i>Scale value [ µm ]</i></b>” box</li>
-  <li>a new object can be added by clicking the “<b><i>Create instance</i></b>” button, selecting the proper class
-  inside the “<b><i>Create instance</i></b>” window, and left-clicking on the image to place the first vertex of the
+  <li>to change the scale value click the up/down arrows or type the number in the “<b><i>Scale value</i></b>” box and choose its unit (nm, µm, mm or cm) next to it; the unit applies to the number in the box (0.5 and mm is 500 µm). After opening a photo the value is shown in µm</li>
+  <li>“<b><i>Scale pixels</i></b>” is the length of the scale bar in pixels. When a photo has no scale bar, or it was not
+  found, type in “<b><i>Scale value</i></b>” the real length (with its unit), and in “<b><i>Scale pixels</i></b>” how many
+  pixels (confirm with <b><i>Enter</i></b>): a scale of that length appears in the bottom right corner and the photo can
+  be measured. With the same microscope settings the numbers can be taken from another photo of the same size in
+  pixels. <i>none</i> (0) removes the scale</li>
+  <li>a new object can be added by clicking the “<b><i>Add object</i></b>” button, selecting the proper class
+  inside the “<b><i>Add object</i></b>” window, and left-clicking on the image to place the first vertex of the
   rectangle, then moving the mouse to resize the rectangle and left-clicking a second time to place the second vertex</li>
+  <li>to delete a tardigrade, click its rectangle, label or keypoint and press “<b><i>Delete</i></b>” (or the <b><i>Delete</i></b> key)</li>
   <li>zooming in and out is possible using the <b><i>Ctrl+scroll</i></b> shortcut</li>
-  <li>to save the changes one can use the <b><i>Ctrl+s</i></b> shortcut or select <b><i>Menu bar &gt; File &gt; Save</i></b></li>
+  <li>to save the changes use the “<b><i>Save</i></b>” button, the <b><i>Ctrl+s</i></b> shortcut or <b><i>Menu bar &gt; File &gt; Save</i></b>; with “<b><i>Save automatically</i></b>” they are saved when another photo is opened</li>
 </ul>
 
 <h1>Measurements</h1>

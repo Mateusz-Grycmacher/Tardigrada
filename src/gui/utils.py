@@ -1,6 +1,6 @@
 from PyQt5 import uic
-from PyQt5.QtCore import QThread, pyqtSignal
-from PyQt5.QtWidgets import QDialog, QGraphicsWidget
+from PyQt5.QtCore import QLocale, QThread, pyqtSignal
+from PyQt5.QtWidgets import QDialog, QDoubleSpinBox, QGraphicsWidget
 
 
 class MsgWorker(QThread):
@@ -15,6 +15,25 @@ class MsgWorker(QThread):
         while True:
             msg = self.queue.get()
             self.msg_signal.emit(msg)
+
+
+class NumberSpinBox(QDoubleSpinBox):
+    """Decimal numbers without trailing zeros, typed with a point or a comma in every language of the system"""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        locale = QLocale.c()
+        locale.setNumberOptions(QLocale.OmitGroupSeparator | QLocale.RejectGroupSeparator)
+        self.setLocale(locale)
+
+    def textFromValue(self, value):
+        text = f"{value:.{self.decimals()}f}"
+        return text.rstrip("0").rstrip(".") if "." in text else text
+
+    def valueFromText(self, text):
+        return super().valueFromText(text.replace(",", "."))
+
+    def validate(self, text, pos):
+        return super().validate(text.replace(",", "."), pos)
 
 
 class InstanceWindow(QDialog):

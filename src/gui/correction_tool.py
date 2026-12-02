@@ -1,16 +1,16 @@
-import random
 from collections import defaultdict
-from random import randint
 
 import numpy as np
-import seaborn as sns
 import ujson
 from PyQt5 import QtGui
-from PyQt5.QtCore import QEvent, Qt
+from PyQt5.QtCore import QEvent, QSizeF, Qt
 from PyQt5.QtWidgets import (QMainWindow, QGraphicsScene, QGraphicsPixmapItem,
                              QGraphicsItem, QGraphicsItemGroup, QGraphicsEllipseItem, QGraphicsRectItem,
                              QGraphicsTextItem)
+from gui.theme import CLASS_COLOURS
 from gui.utils import TardigradeItem, InstanceWindow
+
+SCALE_UNITS = {"nm": 0.001, "µm": 1.0, "mm": 1000.0, "cm": 10000.0}  # in µm
 
 
 class CorrectionTool(QMainWindow):
@@ -28,8 +28,9 @@ class CorrectionTool(QMainWindow):
         self.memory_item = None
         self.memory_rect_pts = None
         self.point_size = 3
+        self.font_size = 13
         self.pen_size = 2
-        self.palette = (np.array(sns.color_palette('gist_rainbow', n_colors=1000)) * 255).astype(int)
+        self.view_size = None
 
     def initialize_scene(self):
         self.scene = QGraphicsScene()
@@ -42,14 +43,20 @@ class CorrectionTool(QMainWindow):
         :param img_path: Path - path from which the images are downloaded
         """
         self.initialize_scene()
+        pixmap = QtGui.QPixmap(str(img_path))
+        size = max(pixmap.width(), pixmap.height())
+        # visible when the whole photo is shown, but not covering the tardigrade when zoomed
+        self.point_size, self.font_size = max(3, round(size / 450)), max(13, round(size / 130))
         self.create_img_objects(img_path)
-        self.pixmap.setPixmap(QtGui.QPixmap(str(img_path)))
+        self.pixmap.setPixmap(pixmap)
         self.graphicsView.setScene(self.scene)
+        if pixmap.size() != self.view_size:  # the zoom stays between photos of the same size
+            self.view_size = pixmap.size()
+            self.graphicsView.fitInView(self.pixmap, Qt.KeepAspectRatio)
         self.graphicsView.setRenderHints(QtGui.QPainter.Antialiasing | QtGui.QPainter.SmoothPixmapTransform)
+        self.update_scale_pixels()
         if len(self.image_data):
-            scale_val = self.image_data["scale_value"]
-            if scale_val is not None:
-                self.scaleSpinBox.setValue(int(round(scale_val)))  # an integer spin box (newer PyQt5 needs an int)
+            self.update_scale_value()
 
     def check_for_item(self, item_class):
         """Finds an object of the specified type in the list of selected scene items"""
@@ -66,16 +73,17 @@ class CorrectionTool(QMainWindow):
     def keyPressEvent(self, event):
         """Handles key press events"""
         if event.key() == Qt.Key_Delete:
-            # delete selected tadigrade item and all children items
-            sel_items = self.scene.selectedItems()
-            for item in sel_items:
-                tard_item = item.data(1)
-                if tard_item:
-                    for pt in tard_item.get_keypoints():
-                        self.scene.removeItem(pt)
-                    self.scene.removeItem(tard_item.get_rectangle())
-                    self.scene.removeItem(tard_item.get_label())
-                    self.scene.removeItem(tard_item)
+            self.delete_selected()
+
+    def delete_selected(self):
+        """Connected to the 'Delete' button - deletes the selected tardigrade item and all children items"""
+        # several parts of one tardigrade may be selected
+        for tard_item in {item.data(1) for item in self.scene.selectedItems() if item.data(1)}:
+            for pt in tard_item.get_keypoints():
+                self.scene.removeItem(pt)
+            self.scene.removeItem(tard_item.get_rectangle())
+            self.scene.removeItem(tard_item.get_label())
+            self.scene.removeItem(tard_item)
 
     def get_mouse_pos(self, event):
         """
@@ -217,6 +225,9 @@ class CorrectionTool(QMainWindow):
                 self.memory_rect_pts = [x, y, x + w, y + h]
                 self.update()
 
+        if self.follow_mouse_flag and event.type() == QEvent.MouseMove:
+            self.update_scale_pixels()
+
         # update label text
         if event.type() == QEvent.MouseButtonDblClick and not self.follow_mouse_flag:
             item = self.check_for_item(QGraphicsTextItem)
@@ -226,6 +237,7 @@ class CorrectionTool(QMainWindow):
                 cat_num = cat_list.index(text)
                 new_text = cat_list[cat_num + 1] if cat_num + 1 < len(cat_list) else cat_list[0]
                 item.setPlainText(new_text)
+                self.recolour(item, new_text)
                 self.update()
 
         if event.type() == QEvent.MouseButtonPress and self.create_instance_flag:
@@ -269,8 +281,24 @@ class CorrectionTool(QMainWindow):
 
         return super().eventFilter(source, event)
 
+    @staticmethod
+    def recolour(label, class_name):
+        """The colour of the new class for an object whose label was changed"""
+        colour = QtGui.QColor(CLASS_COLOURS[class_name])
+        label.setDefaultTextColor(colour)
+        rect_item = label.parentItem()
+        pen = rect_item.pen()
+        pen.setColor(colour)
+        rect_item.setPen(pen)
+        tard_item = label.data(1)
+        for pt in tard_item.get_keypoints() if tard_item else []:
+            ellipse, number = pt.childItems()
+            ellipse.setPen(pen)
+            ellipse.setBrush(colour)
+            number.setDefaultTextColor(colour)
+
     def create_instance(self):
-        """Connected to 'Create instance' button - opens QDialog window for the object type selection"""
+        """Connected to 'Add object' button - opens QDialog window for the object type selection"""
         self.window = InstanceWindow(str(self.find_file_dir("src/gui/instance_window.ui")))
         self.window.show()
         if self.window.exec():
@@ -286,7 +314,7 @@ class CorrectionTool(QMainWindow):
         :param value: int - tardigrade number
         :return: QGraphicsRectItem - tardigrade bbox
         """
-        colour = self.random_qt_colour()
+        colour = QtGui.QColor(CLASS_COLOURS[class_name])
         rect_item, label = self.add_rect(bbox, class_name, colour=colour)
         points = [self.add_pt(pt, i, colour=colour) for i, pt in enumerate(kpts)]
         tard_item = TardigradeItem(label, rect_item, points)
@@ -302,17 +330,65 @@ class CorrectionTool(QMainWindow):
         :param bbox: tuple - (x1, y1, x2, y2) floating point bbox position
         :return: QGraphicsRectItem - scale bbox
         """
-        colour = self.random_qt_colour()
+        colour = QtGui.QColor(CLASS_COLOURS["scale"])
         rect_item, _ = self.add_rect(bbox, "scale", data=self.image_data["scale_value"], colour=colour)
         self.memory_item = rect_item
         return rect_item
 
-    def scale_value_change(self, value):
+    def scale_item(self):
+        """:return: QGraphicsRectItem - the scale of the image, None if there is none"""
+        for item in self.scene.items():
+            if isinstance(item, QGraphicsRectItem) and item.data(0) and item.data(0)["label"] == "scale":
+                return item
+        return None
+
+    def update_scale_value(self):
+        """Show the scale value of the image, in µm as in the json file"""
+        for widget in (self.scaleSpinBox, self.scaleUnitComboBox):
+            widget.blockSignals(True)
+        self.scaleUnitComboBox.setCurrentText("µm")
+        self.scaleSpinBox.setValue(self.image_data["scale_value"] or 0)
+        for widget in (self.scaleSpinBox, self.scaleUnitComboBox):
+            widget.blockSignals(False)
+
+    def scale_value_change(self):
+        """Connected to the 'Scale value' spin box and the list of units: the number is in the selected unit"""
+        value = self.scaleSpinBox.value() * SCALE_UNITS[self.scaleUnitComboBox.currentText()]
+        self.image_data["scale_value"] = value  # also for a scale added later
         for item in self.scene.items():
             if item.data(0) is not None and item.data(0)["label"] == "scale":
-                item.data(0)["value"] = value
                 item.setData(0, {"label": "scale", "value": value})
-                self.image_data["scale_value"] = value
+
+    def update_scale_pixels(self):
+        """Show the length of the scale in the spin box: the longer side of its box, as in the mass calculation"""
+        item = self.scale_item()
+        self.scalePixelsSpinBox.blockSignals(True)
+        self.scalePixelsSpinBox.setValue(max(item.rect().width(), item.rect().height()) if item else 0)
+        self.scalePixelsSpinBox.blockSignals(False)
+
+    def scale_pixels_change(self, pixels):
+        """Connected to the 'Scale pixels' spin box - set the length of the scale; a photo without a scale gets one
+        in the bottom right corner, 0 removes the scale"""
+        size = self.pixmap.pixmap().size()
+        if size.isEmpty():  # no image opened yet
+            self.update_scale_pixels()
+            return
+        item = self.scale_item()
+        if pixels <= 0:
+            if item:
+                self.scene.removeItem(item)
+            self.image_data["scale_bbox"] = []
+        elif item is None:
+            x2, y2 = 0.97 * size.width(), 0.97 * size.height()
+            self.create_scale([x2 - pixels, y2 - min(pixels, max(4, size.height() / 200)), x2, y2])
+        else:
+            rect = item.rect()
+            if rect.width() >= rect.height():
+                rect.setSize(QSizeF(pixels, min(rect.height(), pixels)))
+            else:
+                rect.setSize(QSizeF(min(rect.width(), pixels), pixels))
+            item.setRect(rect)
+        self.update()
 
     def create_object_instance(self, class_name, event):
         """
@@ -335,6 +411,7 @@ class CorrectionTool(QMainWindow):
         """Save all item changes to the json file corresponding to the current image"""
         if self.first_image or not self.images_paths:  # no image opened yet
             return
+        self.scalePixelsSpinBox.interpretText()  # a number typed, but not confirmed yet
         img_path = self.images_paths[self.current_image]
         data_path = self.labels_path(img_path)
         # the mass calculation needs the scale keys also when the image has no scale
@@ -387,10 +464,15 @@ class CorrectionTool(QMainWindow):
         label.setPlainText(label_txt)
         label.setDefaultTextColor(pen_colour)
         label.setPos(position[0], position[1])
+        if item_type == "rect":
+            font = label.font()
+            font.setPixelSize(self.font_size)
+            label.setFont(font)
         move_select_cursor(label)
 
         pen = QtGui.QPen(Qt.transparent if pen_colour is None else pen_colour)
         pen.setWidth(self.pen_size)
+        pen.setCosmetic(True)  # the same on the screen at every zoom
         brush = QtGui.QBrush(Qt.transparent if brush_colour is None else brush_colour)
 
         if item_type == "rect":
@@ -425,15 +507,6 @@ class CorrectionTool(QMainWindow):
         self.scene.addItem(pt_item)
         return pt_item
 
-    def random_qt_colour(self):
-        """
-        Generate random RGB colour for the scene object
-        :return: QtGui.QColor
-        """
-        colour = QtGui.QColor()
-        colour.setRgb(*self.palette[randint(0, len(self.palette) - 1)])
-        return colour
-
     def labels_path(self, img_path):
         """The json file with the objects of an image: in the save directory, where the inference writes it and the
         mass calculation reads it (in the image directory if no save directory is chosen)"""
@@ -446,13 +519,12 @@ class CorrectionTool(QMainWindow):
         :param img_path: Path
         """
         data_path = self.labels_path(img_path)
-        random.seed(self.current_image)
         try:
             self.image_data = ujson.load(data_path.open("rb"))
             if len(self.image_data.get("scale_bbox") or []) == 4:
                 self.create_scale(self.image_data["scale_bbox"])
             else:  # the scale was not found: the tardigrades can still be corrected, the scale added
-                self.msg_queue.put(f"No scale in {data_path}, add it with 'Create instance'.\n")
+                self.msg_queue.put(f"No scale in {data_path}, add it with 'Add object' or type its 'Scale pixels'.\n")
             category_list = list(self.category_names.values())
             for i, annot in enumerate(self.image_data["annotations"]):
                 self.create_tardigrade(category_list[annot["label"] - 1], annot["bbox"], annot["keypoints"], i)

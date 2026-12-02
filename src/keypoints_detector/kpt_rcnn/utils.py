@@ -1,6 +1,5 @@
 import contextlib
 import io
-import logging
 import os
 import random
 from collections import OrderedDict
@@ -19,29 +18,6 @@ def tensor2rgb(img):
     img = (img[0].numpy() * 255).astype(np.uint8)
     img = np.swapaxes(img, 0, 1)
     return np.swapaxes(img, 1, 2)
-
-
-def calc_dist(pt1, pt2, tensor=False):
-    if tensor:
-        return torch.sqrt(torch.sum(torch.square(pt1 - pt2)))
-
-    return np.sqrt(np.sum(np.square(pt1 - pt2)))
-
-
-def calc_dimensions(length_pts, width_pts, scale_ratio, tensor=False):
-    if not tensor:
-        width_pts = np.asarray(width_pts, dtype=np.float64)
-
-    right, left = width_pts
-    width = calc_dist(left, right, tensor=tensor) * scale_ratio
-    len_parts = [calc_dist(length_pts[i], length_pts[i + 1], tensor=tensor) for i in range(len(length_pts) - 1)]
-
-    if tensor:
-        length = torch.sum(torch.tensor(len_parts)) * scale_ratio
-    else:
-        length = np.sum(np.asarray(len_parts)) * scale_ratio
-
-    return length, width
 
 
 def assign_prediction2ground_truth(pred_bboxes, targets_bboxes, iou_thresh=0.5):
@@ -137,17 +113,6 @@ def calc_keypoint_ap(predictions, targets, max_dets=300):
     ap = precision[valid].mean() if valid.any() else 0.0
     ap_50 = precision[0][valid[0]].mean() if valid[0].any() else 0.0
     return float(ap), float(ap_50)
-
-
-def load_checkpoint(path, map_location="cpu"):
-    """A training checkpoint (dict with "model", "optimizer", ...). Loaded with weights_only=True (the default from
-    torch 2.6); checkpoints saved before the losses were stored as floats also hold numpy arrays, so they are loaded
-    with weights_only=False (only for our own, trusted files)."""
-    try:
-        return torch.load(path, map_location=map_location, weights_only=True)
-    except Exception:
-        logging.warning(f"{path}: an older checkpoint, loaded with weights_only=False")
-        return torch.load(path, map_location=map_location, weights_only=False)
 
 
 def set_reproducibility_params():
