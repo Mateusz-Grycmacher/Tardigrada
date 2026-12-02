@@ -44,11 +44,22 @@ def model_files():
 
 
 class BuildExe(build_exe):
-    """On Windows also puts the Visual C++ runtime next to QtWebEngineProcess.exe (the help window), which is a
+    """Removes what the app does not need to run: the tests and sample data of the packages and the files of
+    torch for compiling C++.
+    On Windows also puts the Visual C++ runtime next to QtWebEngineProcess.exe (the help window), which is a
     program of its own and does not look for it in the folder of TarMass.exe, where cx_Freeze moves all copies."""
 
     def run(self):
         super().run()
+        lib = Path(self.build_exe) / "lib"
+        unused = [p for p in lib.rglob("tests") if p.is_dir()]
+        unused += [lib / name for name in ("torch/include", "torch/test", "torch/share", "onnxruntime/datasets",
+                                           "matplotlib/mpl-data/sample_data")]
+        for path in unused:
+            shutil.rmtree(path, ignore_errors=True)
+        for path in [*(lib / "torch" / "lib").glob("*.lib"), *(lib / "torch" / "bin").glob("*.exe"),
+                     *(lib / "skimage" / "data").glob("*.[!p]*"), *(lib / "skimage" / "data").glob("*.png")]:
+            path.unlink()
         if sys.platform == "win32":
             qt_bin = Path(PyQt5.QtCore.__file__).parent / "Qt5" / "bin"
             for pattern in ("vcruntime140*.dll", "msvcp140*.dll"):
@@ -59,7 +70,7 @@ class BuildExe(build_exe):
 build_options = {
     "include_msvcr": True,  # Windows: the Visual C++ runtime, for computers without it
     "packages": ["PyQt5.uic", "PyQt5.QtSvg", "PyQt5.QtWebEngineWidgets", "torch", "torchvision", "ultralytics", "onnxruntime",
-                 "easyocr", "pandas", "scipy", "seaborn", "matplotlib", "fpdf", "pycocotools", "cv2", "yaml", "ujson"],
+                 "easyocr", "pandas", "scipy", "matplotlib", "fpdf", "cv2", "yaml", "ujson"],
     # the app modules go to library.zip as compiled code only; as a directory, cx_Freeze would copy all files of
     # src/keypoints_detector, with the datasets and the training runs
     "zip_include_packages": ["gui", "keypoints_detector", "report", "scale_detector"],
@@ -72,7 +83,8 @@ build_options = {
                       ("scale_detector/bar_classifier.json", "models/bar_classifier.json")] + model_files(),
     # training, evaluation and export only
     "excludes": ["tkinter", "mmpose", "mmcv", "mmengine", "mmdet", "ray", "tensorboard", "albumentations",
-                 "onnx", "onnxslim", "pytest", "IPython", "notebook"],
+                 "onnx", "onnxslim", "onnxruntime.quantization", "onnxruntime.tools", "onnxruntime.transformers", "pycocotools",
+                 "seaborn", "pytest", "IPython", "notebook"],
 }
 
 exe = Executable(

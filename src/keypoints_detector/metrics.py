@@ -19,8 +19,7 @@ from pycocotools.cocoeval import COCOeval
 from torchvision.ops import box_iou
 
 import keypoints_detector.config as cfg
-from keypoints_detector.kpt_rcnn.utils import calc_dimensions
-from keypoints_detector.morphometry import biomass, spline_points
+from keypoints_detector.morphometry import biomass, calc_dimensions, spline_points
 
 CLASS_NAMES = cfg.INSTANCE_CATEGORY_NAMES[1:]
 # keypoints along the body axis (head to the end) and the two width points (right, left), as in estimate_biomass.py

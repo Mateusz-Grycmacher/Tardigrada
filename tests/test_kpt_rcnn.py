@@ -3,8 +3,9 @@ import pytest
 import torch
 
 import keypoints_detector.config as cfg
-from keypoints_detector.kpt_rcnn.utils import (assign_prediction2ground_truth, calc_dimensions, calc_keypoint_ap,
-                                               calc_oks, load_checkpoint)
+from keypoints_detector.kpt_rcnn.model import load_checkpoint
+from keypoints_detector.kpt_rcnn.utils import assign_prediction2ground_truth, calc_keypoint_ap, calc_oks
+from keypoints_detector.morphometry import calc_dimensions
 from synthetic import target, tardigrade
 
 

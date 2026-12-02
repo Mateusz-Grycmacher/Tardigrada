@@ -5,6 +5,7 @@ and the formulas of Hallas & Yeates."""
 from itertools import permutations
 
 import numpy as np
+import torch
 from scipy.interpolate import interp1d
 
 import keypoints_detector.config as cfg
@@ -54,3 +55,26 @@ def biomass(length, width, heter_ech):
     ratio = length / width
     return np.where(heter_ech, (1 / 12) * length * np.pi * (length / ratio) ** 2,
                     length * np.pi * (length / (2 * ratio)) ** 2) * DENSITY * 10 ** -6
+
+
+def calc_dist(pt1, pt2, tensor=False):
+    if tensor:
+        return torch.sqrt(torch.sum(torch.square(pt1 - pt2)))
+
+    return np.sqrt(np.sum(np.square(pt1 - pt2)))
+
+
+def calc_dimensions(length_pts, width_pts, scale_ratio, tensor=False):
+    if not tensor:
+        width_pts = np.asarray(width_pts, dtype=np.float64)
+
+    right, left = width_pts
+    width = calc_dist(left, right, tensor=tensor) * scale_ratio
+    len_parts = [calc_dist(length_pts[i], length_pts[i + 1], tensor=tensor) for i in range(len(length_pts) - 1)]
+
+    if tensor:
+        length = torch.sum(torch.tensor(len_parts)) * scale_ratio
+    else:
+        length = np.sum(np.asarray(len_parts)) * scale_ratio
+
+    return length, width
