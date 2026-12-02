@@ -73,7 +73,7 @@ image ──► scale detection ──► species detection + anatomical keypoin
 - **CPU inference with ONNX Runtime**: ONNX exports of all models; the top-down crops and heatmap decoding are reimplemented in NumPy, so the app runs HRNet without MMPose
 - **Hyperparameter search** with Ray Tune (`src/keypoints_detector/kpt_rcnn/hyperparam_search.py`)
 - **Experiment tracking** with TensorBoard
-- **Dataset** published as a [GitHub release](https://github.com/Mateusz-Grycmacher/Tardigrada/releases/tag/v1.0.0)
+- **Dataset** published as a [GitHub release](https://github.com/Mateusz-Grycmacher/Tardigrada/releases/tag/v1.0.0) under CC BY 4.0 (photos by Jakub Buda and Krzysztof Zawierucha)
 - Exploratory data analysis notebook (`kpt_rcnn/EDA.ipynb`)
 
 ## Results
@@ -169,6 +169,8 @@ TarMass is licensed under the [GNU Affero General Public License v3.0](LICENSE) 
 [3] Suzuki, S. (1985). Topological structural analysis of digitized binary images by border following. *Computer Vision, Graphics, and Image Processing*, 30(1), 32–46.
 
 [4] Hallas, T. E., & Yeates, G. W. (1972). Tardigrada of the soil and litter of a Danish beech forest. *Pedobiologia*.
+The dataset (`dataset_270`: the photos and their annotations) is licensed separately under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/) (CC BY 4.0): it may be used, shared and adapted for any purpose, also commercially, with credit to the authors of the photos, **Jakub Buda** and **Krzysztof Zawierucha**, and a link to the license. See [docs/training.md](docs/training.md#dataset).
+
 
 [5] Jennings, P. G. (1976). The Tardigrada of Signy Island, South Orkney Islands, with a note on the Rotifera. *British Antarctic Survey Bulletin*, 44, 1–25.
 

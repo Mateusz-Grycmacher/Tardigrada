@@ -20,6 +20,10 @@ unzip /tmp/dataset_270.zip -d src/keypoints_detector/datasets
 
 This gives `datasets/dataset_270/{images,labels,Tardigrada_270.json}`.
 
+The photos were taken by **Jakub Buda** and **Krzysztof Zawierucha**. The dataset (photos and annotations) is licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): it may be used, shared and adapted for any purpose, also commercially, with credit to the authors and a link to the license, e.g.:
+
+> Tardigrade stereomicroscope photos by Jakub Buda and Krzysztof Zawierucha, annotations from the TarMass project (https://github.com/Mateusz-Grycmacher/Tardigrada), CC BY 4.0.
+
 All models use the same split, stored in `src/keypoints_detector/splits/{train,val,test}.txt` (190 / 48 / 32 images). It was made with `python src/keypoints_detector/split_dataset.py`: photos of one series stay in one split, and val and test contain all three classes.
 
 Paths are set in `src/keypoints_detector/config.py`. `python src/check_annotation.py` (or `-i <annotation json>`) checks the annotations for a wrong number of keypoints or keypoints outside the bounding box.
