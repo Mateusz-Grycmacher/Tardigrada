@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import logging
+import os
 import sys
 from collections import namedtuple
 
@@ -8,6 +9,9 @@ from PyQt5.QtWidgets import QApplication
 from estimate_biomass import run_inference, run_calc_mass
 from gui.main_window import UI
 from report.report import generate_report
+
+# opencv-python points Qt at its own plugins, which do not work with PyQt5 (the window would not open)
+os.environ.pop("QT_QPA_PLATFORM_PLUGIN_PATH", None)
 
 logging.basicConfig(level=logging.DEBUG, filename="logging.log", encoding="utf-8")
 
