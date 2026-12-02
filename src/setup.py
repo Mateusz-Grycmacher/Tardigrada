@@ -51,7 +51,8 @@ build_options = {
                  "keypoints_detector.onnx_utils"],
     "include_files": [("gui/icons", "icons"), ("gui/app_window.ui", "app_window.ui"),
                       ("gui/instance_window.ui", "instance_window.ui"),
-                      ("../docs/user_manual.pdf", "user_manual.pdf"), ("../LICENSE", "LICENSE")] + model_files(),
+                      ("../docs/user_manual.pdf", "user_manual.pdf"), ("../LICENSE", "LICENSE"),
+                      ("scale_detector/bar_classifier.json", "models/bar_classifier.json")] + model_files(),
     # training, evaluation and export only
     "excludes": ["tkinter", "mmpose", "mmcv", "mmengine", "mmdet", "ray", "tensorboard", "albumentations",
                  "onnx", "onnxslim", "pytest", "IPython", "notebook"],

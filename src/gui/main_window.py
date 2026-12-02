@@ -41,6 +41,7 @@ class UI(CorrectionTool):
         self.start_msg_thread()
         self.spline_interpolation_algorithm = None
         self.inference_model_name = None
+        self.scale_method = None
 
         self.category_names = OrderedDict({
             'eutardigrada black': 'eutar_bla',
@@ -52,6 +53,10 @@ class UI(CorrectionTool):
             'YOLO26m pose': 'yolo',
             'keypoint RCNN': 'kpt_rcnn',
             'YOLO26 + HRNet': 'yolo_hrnet'
+        }
+        self.scale_methods = {
+            'find-contours + heuristics': 'contours',
+            'scale bar classifier': 'classifier'
         }
 
         self.connect_widgets()
@@ -81,6 +86,7 @@ class UI(CorrectionTool):
         self.clearButton.pressed.connect(self.clear_info)
         self.interpolationComboBox.currentTextChanged.connect(self.curve_algorithm_change)
         self.detectionComboBox.currentTextChanged.connect(self.detection_algorithm_change)
+        self.scaleComboBox.currentTextChanged.connect(self.scale_method_change)
         # correction tool tab
         self.openImageButton.pressed.connect(self.open_image)
         self.nextButton.pressed.connect(self.next_image)
@@ -94,6 +100,7 @@ class UI(CorrectionTool):
         self.setMouseTracking(True)
         self.spline_interpolation_algorithm = self.interpolationComboBox.currentText()
         self.detection_algorithm_change(self.detectionComboBox.currentText())
+        self.scale_method_change(self.scaleComboBox.currentText())
         self.autosaveBox.setChecked(True)
 
     def textbox_print_msg(self, msg):
@@ -214,6 +221,10 @@ class UI(CorrectionTool):
 
     def detection_algorithm_change(self, method):
         self.inference_model_name = self.models_names[method]
+
+    def scale_method_change(self, method):
+        """Connected to the scale detection combo box"""
+        self.scale_method = self.scale_methods[method]
 
     def stop_processing(self):
         """Sends flag to stop processing for inference and mass calc threads"""

@@ -47,14 +47,17 @@ def fit_spline(bbox, points, keypoints_num, queue, method="quadratic", num_pts_i
 def calculate_mass(predicted, scale, img_path, curve_fit_algorithm="quadratic", queue=None):
     """'Curve fit algorithms: [slinear', 'quadratic', 'cubic]'"""
 
-    if len(scale["bbox"]) == 0 or scale["bbox"][2] == 0:
+    if len(scale["bbox"]) == 0 or max(abs(scale["bbox"][0] - scale["bbox"][2]),
+                                      abs(scale["bbox"][1] - scale["bbox"][3])) == 0:
         error = f"[Error!] Empty scale bbox or scale length equals zero for image {img_path}"
         logging.error(error)
         if queue is not None:
             queue.put(str(error) + "\n")
         return pd.DataFrame(columns=["img_path", "id", "class", "length", "width", "biomass"]), []
 
-    scale_ratio = scale["um"] / abs(scale["bbox"][0] - scale["bbox"][2])
+    # the bar is the longer side of its box: a level bar or a vertical one
+    x1, y1, x2, y2 = scale["bbox"]
+    scale_ratio = scale["um"] / max(abs(x1 - x2), abs(y1 - y2))
     results = []
     lengths_points = []
 
@@ -100,7 +103,7 @@ def log_error_and_queue(queue, info):
     queue.put(str(info) + "\n")
 
 
-def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None):
+def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None, scale_method="classifier"):
     images_paths = prepare_paths(args)
 
     inference_params = {
@@ -141,7 +144,10 @@ def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None):
             img = cv2.imread(str(img_path), 1)
 
             # each image can have a different magnification, so the scale is read per image
-            scale = image_scale if image_scale is not None else read_scale(img, device=cfg.DEVICE)[0]
+            if image_scale is not None:
+                scale = image_scale
+            else:
+                scale = read_scale(img, device=cfg.DEVICE, method=scale_method)[0]
 
             if img_path in detections:
                 predicted = inference_params[model_name]["function"](model, img, detections[img_path])
@@ -221,7 +227,7 @@ def visualize(args):
         try:
             start = time.time()
             img = cv2.imread(str(img_path), 1)
-            image_scale, img = read_scale(img, device="cpu", visualize=True)
+            image_scale, img = read_scale(img, device="cpu", visualize=True, method="classifier")
             predicted = predict_kpt_rcnn(model, img)
             results_df, lengths_points = calculate_mass(predicted, image_scale, img_path)
 

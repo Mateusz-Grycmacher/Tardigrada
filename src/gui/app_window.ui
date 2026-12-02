@@ -71,6 +71,11 @@
              <widget class="QComboBox" name="scaleComboBox">
               <item>
                <property name="text">
+                <string>scale bar classifier</string>
+               </property>
+              </item>
+              <item>
+               <property name="text">
                 <string>find-contours + heuristics</string>
                </property>
               </item>

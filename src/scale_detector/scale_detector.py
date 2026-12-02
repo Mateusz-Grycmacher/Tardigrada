@@ -96,7 +96,14 @@ def select_bbox(bboxes, scale_pts, img):
     return min(bboxes, key=calc_dist)
 
 
-def read_scale(img, device="cpu", visualize=False):
+
+def read_scale(img, device="cpu", visualize=False, method="contours"):
+    """The scale of the image: {"um": value, "bbox": [x1, y1, x2, y2] of the bar} ({"um": 0, "bbox": []} if not
+    found) and the image with the scale drawn when visualize (else None).
+    method: "contours" (the value text first, then a contour near it) or "classifier" (the bar first, found by the
+    model of bar_detector at any angle, colour and style, then its value read next to it)"""
+    if method == "classifier":
+        return read_scale_bar(img, device=device, visualize=visualize)
     reader = get_reader(gpu=device in ("gpu", "cuda"))
     result = reader.readtext(img,
                              allowlist=["u", "m", "c", ".", ","] + [str(i) for i in range(10)],
@@ -126,3 +133,59 @@ def read_scale(img, device="cpu", visualize=False):
         return output, img
 
     return output, None
+
+
+def bar_window(img, bar):
+    """The surroundings of a bar rotated so that the bar is level (its value is above, below, beside or inside it),
+    and the scale factor from the image to the window"""
+    p1, p2 = np.array(bar["p1"], float), np.array(bar["p2"], float)
+    if p2[0] < p1[0]:
+        p1, p2 = p2, p1
+    L = np.linalg.norm(p2 - p1)
+    angle = np.degrees(np.arctan2(p2[1] - p1[1], p2[0] - p1[0]))
+    # the text is about as tall as a fifth of the bar or less; small bars are enlarged for the OCR
+    k = float(np.clip(400 / L, 1.0, 4.0))
+    half_w, half_h = 1.1 * L, 0.5 * L + bar["thickness"]
+    c = (p1 + p2) / 2
+    M = cv2.getRotationMatrix2D((float(c[0]), float(c[1])), angle, k)
+    M[:, 2] += np.array([half_w, half_h]) * k - c
+    size = (int(2 * half_w * k), int(2 * half_h * k))
+    return cv2.warpAffine(img, M, size, flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+
+
+def read_bar_value(img, bar, reader, min_conf=0.4):
+    """The value in um written next to a bar, None if not read"""
+    window = bar_window(img, bar)
+    best = None
+    for w in (window, cv2.rotate(window, cv2.ROTATE_180)):  # a vertical bar may have its text either way up
+        for _, text, conf in reader.readtext(w, allowlist=list("umcµ.,0123456789 "), slope_ths=0.5, width_ths=1.0):
+            value = change_to_um(text)
+            if value is not None and value > 0 and conf >= min_conf and (best is None or conf > best[1]):
+                best = (value, conf)
+        if best is not None:
+            break
+    return None if best is None else best[0]
+
+
+def read_scale_bar(img, device="cpu", visualize=False, max_bars=3):
+    """The scale from the bar found by the classifier (bar_detector.classify_bars) and the value next to it; the
+    bbox spans the bar, so its longer side is the bar length"""
+    from scale_detector.bar_detector import classify_bars
+
+    reader = get_reader(gpu=device in ("gpu", "cuda"))
+    for bar in classify_bars(img)[:max_bars]:
+        value = read_bar_value(img, bar, reader)
+        if value is None:
+            continue
+        (x1, y1), (x2, y2) = bar["p1"], bar["p2"]
+        t = bar["thickness"] / 2
+        x, y = int(round(min(x1, x2))), int(round(min(y1, y2) - t))
+        xe, ye = int(round(max(x1, x2))), int(round(max(y1, y2) + t))
+        output = {"um": value, "bbox": [x, y, xe, ye]}
+        if not visualize:
+            return output, None
+        vis = cv2.line(img.copy(), (int(x1), int(y1)), (int(x2), int(y2)), (0, 0, 255), 3)
+        vis = cv2.putText(vis, f"scale {value:g} um", (x, max(20, y - 10)), cv2.FONT_HERSHEY_SIMPLEX, 1,
+                          (255, 0, 0), 2, cv2.LINE_AA)
+        return output, vis
+    return {"um": 0, "bbox": []}, img if visualize else None

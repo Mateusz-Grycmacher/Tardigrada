@@ -36,3 +36,33 @@ def test_read_scale(name, um, width):
     scale, _ = read_scale(cv2.imread(str(IMAGES / name)))
     assert scale["um"] == um
     assert scale["bbox"][2] - scale["bbox"][0] == width
+
+
+@pytest.mark.parametrize("name, um, length", [("1.jpg", 200, 264), ("OBE_21_01_2.jpg", 500, 272),
+                                              ("Krio_7_FOR_20_04_p5.tif", 1000, 70), ("Black_001.jpg", 0, 0)])
+def test_read_scale_classifier(name, um, length):
+    """The bar found by the classifier (bar_detector) and its value read by EasyOCR next to it"""
+    easyocr = pytest.importorskip("easyocr")
+    if getattr(easyocr, "Reader", None) is None or not (IMAGES / name).is_file():
+        pytest.skip("needs EasyOCR and the dataset")
+    import cv2
+    from scale_detector.scale_detector import read_scale
+    scale, _ = read_scale(cv2.imread(str(IMAGES / name)), method="classifier")
+    assert scale["um"] == um
+    if um:
+        x1, y1, x2, y2 = scale["bbox"]
+        assert max(x2 - x1, y2 - y1) == pytest.approx(length, abs=2)
+    else:
+        assert scale["bbox"] == []
+
+
+def test_bar_classifier_on_synthetic_bar():
+    """A drawn black bar with its value on a plain background is a scale bar for the classifier"""
+    import cv2
+    import numpy as np
+    from scale_detector.bar_detector import classify_bars
+    img = np.full((800, 1200, 3), 170, np.uint8)
+    cv2.rectangle(img, (900, 700), (1100, 707), (0, 0, 0), -1)
+    cv2.putText(img, "100 um", (945, 685), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 0, 0), 2, cv2.LINE_AA)
+    bars = classify_bars(img)
+    assert bars and abs(bars[0]["length"] - 201) <= 3
