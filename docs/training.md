@@ -131,6 +131,22 @@ python scale_detector/eval_synthetic.py --classifier          # recall and false
 - The fonts of the drawn values are those of the system (Linux paths in `FONTS` of `scale_bars.py`), so the images differ a little between computers with the same `--seed`.
 - The value next to the bar is read with EasyOCR, which is not trained here.
 
+## Synthetic scenes
+`synthetic/compose.py` makes training scenes from the tardigrades of the **train split**: cut out with SAM 2.1 (`synthetic/skins.py`, about 10 min), re-posed along a new body axis with their keypoints (`synthetic/repose.py`) and pasted on procedural (85 %) or real train photos, then seen through a simulated microscope (`synthetic/optics.py`). The classes are balanced towards *Echiniscus* (60 %, translucent 30 %, black 10 %). Tardigrades with a keypoint outside the frame get no label. It is not part of the app, the installer or the Docker image.
+
+```bash
+cd /tarmass/src
+python -m synthetic.skins                                    # datasets/synthetic_skins (SAM weights: synthetic/weights/sam2.1_b.pt)
+python -m synthetic.skins --classes 2 3 --min_size 60        # more of the rare classes
+python -m synthetic.compose -n 20 --preview -o /tmp/scenes   # a few scenes to check first
+python -m synthetic.compose -n 2000 --seed 100               # datasets/synthetic_v2 (1.6 GB, about 15 min on 14 processes)
+python -m synthetic.check_realism -n 50                      # the model of the app on the scenes
+python keypoints_detector/yolo/train.py --synthetic 190      # the first 190 scenes added to the train photos
+python keypoints_detector/hrnet/train.py --synthetic 300
+```
+
+`--synthetic` adds scenes to the train photos only (val and test stay real) and trains in its own folder (`yolo/runs/train_synthetic`, `hrnet/work_dirs/<config>_synthetic`). An epoch gets longer by the added scenes, so compare the models at the same number of iterations.
+
 ## Evaluation metrics
 `kpt_rcnn/test.py`, `yolo/test.py` and `hrnet/test.py` (`--split test`, `-m` for an `.onnx` export) report, besides the box and keypoint AP, the same metrics for both models (`src/keypoints_detector/metrics.py`), at the score threshold of the app (`BOX_SCORE_THRESH`, `YOLO_CONF_THRESH`):
 

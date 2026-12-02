@@ -9,6 +9,7 @@ from ultralytics.data.converter import convert_coco
 
 import keypoints_detector.config as cfg
 from keypoints_detector.split_dataset import repeat_factors
+from synthetic.training import yolo_images
 
 YOLO_DIR = Path(__file__).resolve().parent
 DATASETS_DIR = Path(cfg.IMAGES_PATH).parents[1]
@@ -26,9 +27,9 @@ def convert_labels():
     shutil.rmtree(tmp_dir)
 
 
-def dataset_yaml():
+def dataset_yaml(synthetic=0):
     """tardi-pose.yaml with absolute paths and the shared splits/{train,val,test}.txt,
-    so it doesn't depend on the ultralytics settings."""
+    so it doesn't depend on the ultralytics settings; synthetic: scenes added to the train photos."""
     data = yaml.safe_load((YOLO_DIR / "tardi-pose.yaml").read_text())
     data["path"] = str(DATASETS_DIR)
     for split in ("train", "val", "test"):
@@ -39,22 +40,25 @@ def dataset_yaml():
             # oversample the images with rare classes, as the WeightedRandomSampler of Keypoint R-CNN
             repeats = [round(r) for r in repeat_factors(names)]
         split_file = Path(tempfile.gettempdir()) / f"tardi-pose-{split}.txt"
-        split_file.write_text("".join(f"{Path(cfg.IMAGES_PATH) / name}\n" * n for name, n in zip(names, repeats)))
+        lines = [f"{Path(cfg.IMAGES_PATH) / name}\n" * n for name, n in zip(names, repeats)]
+        if split == "train" and synthetic:
+            lines += [f"{path}\n" for path in yolo_images(synthetic)]
+        split_file.write_text("".join(lines))
         data[split] = str(split_file)
     out_file = Path(tempfile.gettempdir()) / "tardi-pose.yaml"
     out_file.write_text(yaml.safe_dump(data, sort_keys=False))
     return str(out_file)
 
 
-def train(model_name="yolo26m-pose", name="train", **overrides):
+def train(model_name="yolo26m-pose", name=None, synthetic=0, **overrides):
     """YOLO26m-pose (COCO-pose weights): the YOLO model of the app and the detector of the boxes for HRNet."""
     model = YOLO(f"{model_name}.yaml").load(f"{model_name}.pt")
 
     return model.train(
-        data=dataset_yaml(),
+        data=dataset_yaml(synthetic),
         cfg=str(YOLO_DIR / "params.yaml"),
         project=YOLO_DIR / "runs",  # runs/<name>, so the weights the app loads (runs/pose/...) are not overwritten
-        name=name,
+        name=name or ("train_synthetic" if synthetic else "train"),
         **overrides,
     )
 
@@ -62,6 +66,9 @@ def train(model_name="yolo26m-pose", name="train", **overrides):
 if __name__ == "__main__":
     parser = ArgumentParser()
     parser.add_argument("-m", "--model", default="yolo26m-pose", help="yolo26{n,s,m,l,x}-pose")
-    parser.add_argument("-n", "--name", default="train", help="run name: weights in yolo/runs/<name>/weights")
+    parser.add_argument("-n", "--name", default=None,
+                        help="run name: weights in yolo/runs/<name>/weights (default: train, or train_synthetic)")
+    parser.add_argument("-s", "--synthetic", type=int, default=0,
+                        help="add this many synthetic scenes to the train photos")
     args = parser.parse_args()
-    train(args.model, args.name)
+    train(args.model, args.name, args.synthetic)
