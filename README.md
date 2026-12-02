@@ -114,10 +114,9 @@ python benchmark.py --threads 4 -o ../../results           # time per photo and 
 ```
 
 ### Installation
-Docker (Ubuntu 24.04, Python 3.12, torch with CUDA 12.1; the GPU needs the NVIDIA Container Toolkit):
+Docker (Ubuntu 24.04, Python 3.12). There are two images, `cpu` (smaller) and `gpu` (torch with CUDA 12.1, needs the NVIDIA Container Toolkit):
 ```bash
-docker compose build   # CPU-only, smaller image: TORCH_INDEX=https://download.pytorch.org/whl/cpu docker compose build
-./run_docker.sh        # or ./run_docker.sh gpu
+docker compose build cpu   # or gpu
 ```
 
 or a Python 3.10–3.12 environment (the comments in `requirements.txt` describe the CUDA and CPU builds of torch):
@@ -127,6 +126,16 @@ pip install -r requirements.txt
 ```
 
 ### Run the app
+In Docker (Linux with X11 or XWayland), from the repository root:
+```bash
+docker compose run --rm cpu                               # or gpu
+TARMASS_DATA=~/photos docker compose run --rm cpu         # a folder with photos, seen in the app as /data
+docker compose run --rm cpu bash                          # a shell in the container
+docker compose run --rm -w /tarmass cpu python -m pytest  # the tests
+```
+The repository is mounted at `/tarmass`, with the model weights and the results. Files are saved as user 1000; if `id -u` gives another number, set `TARMASS_UID` and `TARMASS_GID` (e.g. in a `.env` file).
+
+In a Python environment:
 ```bash
 cd src/
 ./run_gui_app.py
@@ -160,6 +169,8 @@ src/
 ## License
 TarMass is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0), because it uses Ultralytics YOLO, which is AGPL-3.0 (or an Ultralytics Enterprise license); according to Ultralytics, models trained with it are AGPL-3.0 as well. A distributed copy of the app (executable, Docker image), or a service built on it, must come with its complete source code under the same license.
 
+The dataset (`dataset_270`: the photos and their annotations) is licensed separately under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/) (CC BY 4.0): it may be used, shared and adapted for any purpose, also commercially, with credit to the authors of the photos, **Jakub Buda** and **Krzysztof Zawierucha**, and a link to the license. See [docs/training.md](docs/training.md#dataset).
+
 ## References
 
 [1] Ultralytics YOLO26: https://github.com/ultralytics/ultralytics
@@ -169,8 +180,6 @@ TarMass is licensed under the [GNU Affero General Public License v3.0](LICENSE) 
 [3] Suzuki, S. (1985). Topological structural analysis of digitized binary images by border following. *Computer Vision, Graphics, and Image Processing*, 30(1), 32–46.
 
 [4] Hallas, T. E., & Yeates, G. W. (1972). Tardigrada of the soil and litter of a Danish beech forest. *Pedobiologia*.
-The dataset (`dataset_270`: the photos and their annotations) is licensed separately under [Creative Commons Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/) (CC BY 4.0): it may be used, shared and adapted for any purpose, also commercially, with credit to the authors of the photos, **Jakub Buda** and **Krzysztof Zawierucha**, and a link to the license. See [docs/training.md](docs/training.md#dataset).
-
 
 [5] Jennings, P. G. (1976). The Tardigrada of Signy Island, South Orkney Islands, with a note on the Rotifera. *British Antarctic Survey Bulletin*, 44, 1–25.
 

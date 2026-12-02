@@ -54,10 +54,12 @@ results in a PDF report. Every detection can be checked and corrected before the
   <li><b>Install from source</b><br>
   Clone the repository:<br>
   <span class="cmd">git clone https://github.com/Mateusz-Grycmacher/Tardigrada.git</span><br>
-  Build and run the Docker container:<br>
-  <span class="cmd">docker compose build</span><br>
-  <span class="cmd">./run_docker.sh</span> (CPU) or <span class="cmd">./run_docker.sh gpu</span> (GPU)<br>
-  and start the application in the container: <span class="cmd">cd src &amp;&amp; ./run_gui_app.py</span><br>
+  Build the Docker image and start the application (<span class="cmd">gpu</span> instead of
+  <span class="cmd">cpu</span> with an NVIDIA GPU):<br>
+  <span class="cmd">docker compose build cpu</span><br>
+  <span class="cmd">docker compose run --rm cpu</span><br>
+  With photos outside the repository (the folder is <span class="cmd">/data</span> in the application):<br>
+  <span class="cmd">TARMASS_DATA=~/photos docker compose run --rm cpu</span><br>
   Without Docker, install the packages in a Python environment:<br>
   <span class="cmd">pip install -r requirements.txt</span><br>
   To generate your own executable run (in <span class="cmd">src/</span>):<br>
