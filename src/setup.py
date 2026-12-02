@@ -84,7 +84,9 @@ build_options = {
     # training, evaluation and export only
     "excludes": ["tkinter", "mmpose", "mmcv", "mmengine", "mmdet", "ray", "tensorboard", "albumentations",
                  "onnx", "onnxslim", "onnxruntime.quantization", "onnxruntime.tools", "onnxruntime.transformers", "pycocotools",
-                 "seaborn", "pytest", "IPython", "notebook"],
+                 "seaborn", "pytest", "IPython", "notebook",
+                 # generation of synthetic data and download of photos: development only
+                 "synthetic", "keypoints_detector.open_dataset"],
 }
 
 exe = Executable(

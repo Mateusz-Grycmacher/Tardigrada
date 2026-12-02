@@ -203,7 +203,7 @@ python kpt_rcnn/benchmark_onnx.py --threads 4        # the same for Keypoint R-C
 python -m pytest tests          # from the repository root, in the training environment
 ```
 
-The unit tests use synthetic tardigrades with known geometry (`tests/synthetic.py`): the evaluation metrics, the top-down crops and heatmap decoding of HRNet, the length / width / biomass calculation (including the axis order fix), the scale text parsing, the split and the oversampling of the rare class, the Keypoint R-CNN utilities and model, the ONNX sessions and the YOLO dataset lists. Tests that need something more are skipped without it: the dataset (split, YOLO lists), EasyOCR (the whole scale reading on 3 photos) and PyQt5 with QtWebEngine (the application window, offscreen).
+The unit tests use synthetic tardigrades with known geometry (`tests/synthetic_tardigrades.py`): the evaluation metrics, the top-down crops and heatmap decoding of HRNet, the length / width / biomass calculation (including the axis order fix), the scale text parsing, the split and the oversampling of the rare class, the Keypoint R-CNN utilities and model, the ONNX sessions, the YOLO dataset lists and the labels of the synthetic scenes. Tests that need something more are skipped without it: the dataset (split, YOLO lists), EasyOCR (the whole scale reading on 3 photos) and PyQt5 with QtWebEngine (the application window, offscreen).
 
 ## Hyperparameter search
 Ray Tune search over training parameters (`--search_mode training`) or inference thresholds (`--search_mode inference`):
