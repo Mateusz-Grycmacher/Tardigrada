@@ -1,17 +1,19 @@
 """Standalone executable of the app (cx_Freeze 7): python setup.py build -> build/exe.<platform>/TarMass.
 The trained models found at the config.py paths are copied to models/ next to the executable (HRNet only as
 ONNX, MMPose is not included), together with the EasyOCR models of the scale detector (~/.EasyOCR/model)."""
+import shutil
 import sys
 import zipfile
 from pathlib import Path
 
 from cx_Freeze import Executable, setup
+from cx_Freeze.command.build_exe import build_exe
 
+import PyQt5.QtCore  # noqa: F401  before torch: on Windows it brings the Visual C++ runtime, if none is installed
 import keypoints_detector.config as cfg
+from version import VERSION
 
 sys.setrecursionlimit(5000)
-
-VERSION = "2.0.0"
 
 if not Path("gui/icons").is_dir():  # the icons are kept in the repository as a zip
     with zipfile.ZipFile("gui/icons.zip") as icons:
@@ -41,15 +43,30 @@ def model_files():
     return files
 
 
+class BuildExe(build_exe):
+    """On Windows also puts the Visual C++ runtime next to QtWebEngineProcess.exe (the help window), which is a
+    program of its own and does not look for it in the folder of TarMass.exe, where cx_Freeze moves all copies."""
+
+    def run(self):
+        super().run()
+        if sys.platform == "win32":
+            qt_bin = Path(PyQt5.QtCore.__file__).parent / "Qt5" / "bin"
+            for pattern in ("vcruntime140*.dll", "msvcp140*.dll"):
+                for dll in qt_bin.glob(pattern):
+                    shutil.copy2(dll, Path(self.build_exe) / "lib/PyQt5/Qt5/bin")
+
+
 build_options = {
-    "packages": ["PyQt5.uic", "PyQt5.QtWebEngineWidgets", "torch", "torchvision", "ultralytics", "onnxruntime", "easyocr", "pandas", "scipy",
-                 "seaborn", "matplotlib", "fpdf", "pycocotools", "cv2", "yaml", "ujson"],
+    "include_msvcr": True,  # Windows: the Visual C++ runtime, for computers without it
+    "packages": ["PyQt5.uic", "PyQt5.QtSvg", "PyQt5.QtWebEngineWidgets", "torch", "torchvision", "ultralytics", "onnxruntime",
+                 "easyocr", "pandas", "scipy", "seaborn", "matplotlib", "fpdf", "pycocotools", "cv2", "yaml", "ujson"],
     # the app modules go to library.zip as compiled code only; as a directory, cx_Freeze would copy all files of
     # src/keypoints_detector, with the datasets and the training runs
     "zip_include_packages": ["gui", "keypoints_detector", "report", "scale_detector"],
     "includes": ["keypoints_detector.hrnet.predict", "keypoints_detector.hrnet.topdown",
                  "keypoints_detector.onnx_utils"],
-    "include_files": [("gui/icons", "icons"), ("gui/app_window.ui", "app_window.ui"),
+    "include_files": [("gui/icons", "icons"), ("gui/tabler", "tabler"),
+                      ("gui/style.qss", "style.qss"), ("gui/app_window.ui", "app_window.ui"),
                       ("gui/instance_window.ui", "instance_window.ui"),
                       ("../docs/user_manual.pdf", "user_manual.pdf"), ("../LICENSE", "LICENSE"),
                       ("scale_detector/bar_classifier.json", "models/bar_classifier.json")] + model_files(),
@@ -62,6 +79,7 @@ exe = Executable(
     "run_gui_app.py",
     base="gui" if sys.platform == "win32" else None,
     target_name="TarMass",
+    icon="gui/tarmass.ico",
 )
 
 setup(
@@ -70,5 +88,6 @@ setup(
     description="Tardigrade biomass estimation tool.",
     license="AGPL-3.0",
     options={"build_exe": build_options},
+    cmdclass={"build_exe": BuildExe},
     executables=[exe],
 )

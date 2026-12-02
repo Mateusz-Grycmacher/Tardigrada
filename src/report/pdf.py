@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import matplotlib
 import matplotlib.ticker as mticker
 from fpdf import FPDF
 from matplotlib.figure import Figure  # not pyplot: the report is made in a worker thread of the Qt app
@@ -12,7 +13,9 @@ class ReportPDF(FPDF):
         self.height = 297
         self.df = df
         self.font1 = 'Helvetica'
-        self.font2 = 'Times'
+        # the built-in fonts have no Polish letters etc., which the folder of the photos may have
+        self.font2 = 'DejaVuSerif'
+        self.add_font(self.font2, fname=str(Path(matplotlib.get_data_path()) / "fonts/ttf/DejaVuSerif.ttf"))
         self.report_path = Path(report_path)
         self.plots_path = self.report_path / "plots"
         self.plots_path.mkdir(exist_ok=True, parents=True)

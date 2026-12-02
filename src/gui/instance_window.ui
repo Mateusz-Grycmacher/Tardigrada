@@ -6,72 +6,87 @@
    <rect>
     <x>0</x>
     <y>0</y>
-    <width>221</width>
-    <height>122</height>
+    <width>320</width>
+    <height>150</height>
    </rect>
   </property>
   <property name="windowTitle">
-   <string>create instance</string>
+   <string>Add object</string>
   </property>
-  <widget class="QDialogButtonBox" name="buttonBox">
-   <property name="geometry">
-    <rect>
-     <x>-140</x>
-     <y>70</y>
-     <width>341</width>
-     <height>32</height>
-    </rect>
+  <layout class="QVBoxLayout" name="instanceLayout">
+   <property name="spacing">
+    <number>8</number>
    </property>
-   <property name="orientation">
-    <enum>Qt::Horizontal</enum>
+   <property name="leftMargin">
+    <number>16</number>
    </property>
-   <property name="standardButtons">
-    <set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set>
+   <property name="topMargin">
+    <number>14</number>
    </property>
-  </widget>
-  <widget class="QLabel" name="label">
-   <property name="geometry">
-    <rect>
-     <x>10</x>
-     <y>10</y>
-     <width>161</width>
-     <height>17</height>
-    </rect>
+   <property name="rightMargin">
+    <number>16</number>
    </property>
-   <property name="text">
-    <string>Selcect class</string>
-   </property>
-  </widget>
-  <widget class="QComboBox" name="comboBox">
-   <property name="geometry">
-    <rect>
-     <x>10</x>
-     <y>30</y>
-     <width>201</width>
-     <height>31</height>
-    </rect>
+   <property name="bottomMargin">
+    <number>14</number>
    </property>
    <item>
-    <property name="text">
-     <string>eutardigrada black</string>
-    </property>
+    <widget class="QLabel" name="label">
+     <property name="text">
+      <string>Select class</string>
+     </property>
+     <property name="role" stdset="0">
+      <string>hint</string>
+     </property>
+    </widget>
    </item>
    <item>
-    <property name="text">
-     <string>eutardigrada translucent</string>
-    </property>
+    <widget class="QComboBox" name="comboBox">
+     <item>
+      <property name="text">
+       <string>Eutardigrada black</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>Eutardigrada translucent</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>Heterotardigrada Echiniscus</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>Scale</string>
+      </property>
+     </item>
+    </widget>
    </item>
    <item>
-    <property name="text">
-     <string>heterotardigrada echiniscus</string>
-    </property>
+    <spacer name="sp">
+     <property name="orientation">
+      <enum>Qt::Vertical</enum>
+     </property>
+     <property name="sizeType">
+      <enum>QSizePolicy::Expanding</enum>
+     </property>
+     <property name="sizeHint" stdset="0">
+      <size>
+       <width>0</width>
+       <height>10</height>
+      </size>
+     </property>
+    </spacer>
    </item>
    <item>
-    <property name="text">
-     <string>scale</string>
-    </property>
+    <widget class="QDialogButtonBox" name="buttonBox">
+     <property name="standardButtons">
+      <set>QDialogButtonBox::Cancel|QDialogButtonBox::Ok</set>
+     </property>
+    </widget>
    </item>
-  </widget>
+  </layout>
  </widget>
  <resources/>
  <connections>
@@ -80,32 +95,12 @@
    <signal>accepted()</signal>
    <receiver>createInstance</receiver>
    <slot>accept()</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>248</x>
-     <y>254</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>157</x>
-     <y>274</y>
-    </hint>
-   </hints>
   </connection>
   <connection>
    <sender>buttonBox</sender>
    <signal>rejected()</signal>
    <receiver>createInstance</receiver>
    <slot>reject()</slot>
-   <hints>
-    <hint type="sourcelabel">
-     <x>316</x>
-     <y>260</y>
-    </hint>
-    <hint type="destinationlabel">
-     <x>286</x>
-     <y>274</y>
-    </hint>
-   </hints>
   </connection>
  </connections>
 </ui>

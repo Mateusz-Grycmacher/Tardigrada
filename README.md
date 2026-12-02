@@ -11,7 +11,7 @@
 <img src="https://img.shields.io/badge/ONNX_Runtime-005CED?logo=onnx&logoColor=white">
 <img src="https://img.shields.io/badge/OpenCV-5C3EE8?logo=opencv&logoColor=white">
 <img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white">
-<img src="https://img.shields.io/badge/version-2.0.0-blue">
+<img src="https://img.shields.io/badge/version-1.0.0-blue">
 <img src="https://img.shields.io/github/license/Mateusz-Grycmacher/Tardigrada">
 </p>
 
@@ -22,17 +22,17 @@ It was developed in cooperation with **Adam Mickiewicz University in Poznań** a
 TarMass was presented as a poster at the [15th International Symposium on Tardigrada](https://tardigrada.uj.edu.pl/documents/149510060/0/Symposium+Book/d65a7235-deb1-47f4-b479-7fc69a532cb9) (Kraków, August 2022): *TarMass – a fast, accurate and easy to use tool for tardigrade biomass calculation* (Buda, Grycmacher & Zawierucha).
 
 <p align="center">
-<img src="images/tarmass_usage.gif" width="600">
+<img src="images/tarmass_usage.gif" width="800">
 </p>
 
 ## How it works
 
 ```
 image ──► scale detection ──► species detection + anatomical keypoints ──► spline body fit ──► biomass ──► PDF report
-          (contours + OCR)     (Keypoint R-CNN / YOLO26-pose / YOLO26 + HRNet)              (length & width)    (Hallas & Yeates)
+          (bar + OCR)          (Keypoint R-CNN / YOLO26-pose / YOLO26 + HRNet)              (length & width)    (Hallas & Yeates)
 ```
 
-1. **Scale detection:** finds the scale bar with `cv2.findContours` [3] and a custom contour selector, and reads its value with OCR (EasyOCR), so measurements are in µm.
+1. **Scale detection:** finds the scale bar and reads its value with OCR (EasyOCR), so measurements are in µm. By default a classifier trained on synthetic scale bars chooses the bar; the older method (`cv2.findContours` [3] and a custom contour selector) can be selected in the app.
 2. **Detection and keypoints:** a deep learning model detects each tardigrade, classifies it into one of 3 classes (black and translucent *Eutardigrada*, and *Heterotardigrada* of the genus *Echiniscus*), and localises **7 anatomical keypoints**: 5 along the body axis and the 2 ends of the width behind the third pair of legs. Three approaches can be chosen in the app:
 
    | approach | how it works | initial weights |
@@ -63,7 +63,7 @@ image ──► scale detection ──► species detection + anatomical keypoin
 - Automatic scale reading, so no manual calibration is needed
 - Interactive correction and annotation tool (PyQt5)
 - PDF reports with biomass statistics
-- Runs in Docker, or as a standalone executable (cx_Freeze); without a GPU the models run with ONNX Runtime
+- Runs in Docker, or as a standalone executable (cx_Freeze, with a Windows installer); without a GPU the models run with ONNX Runtime
 
 ## ML engineering
 
@@ -98,7 +98,7 @@ See [docs/training.md](docs/training.md) for training instructions, and the [use
 ## Getting started
 
 ### Model weights
-The weights are not published; the models can be trained as described in [docs/training.md](docs/training.md). The app looks for them at (`config.py`):
+The weights are not kept in the repository. `tarmass_weights.zip` in the [releases](https://github.com/Mateusz-Grycmacher/Tardigrada/releases) has all of them: unzip it in the repository root. The Windows installer already includes them. The models were trained on `dataset_270` (190 photos for training, 48 for validation, 32 left out for the test; `src/keypoints_detector/splits`), starting from the initial weights in the table above; [docs/training.md](docs/training.md) describes how to train them. The app looks for them at (`config.py`):
 
 | model | weights | ONNX export (used without a GPU) |
 |---|---|---|
@@ -145,6 +145,10 @@ cd src/
 ```bash
 cd src/
 python3 setup.py build   # build/exe.<platform>/TarMass, with the models in models/ next to it
+```
+The trained models and the OCR models (`~/.EasyOCR/model`, downloaded when the app first reads a scale) have to be on the computer before the build. On Windows, [Inno Setup 6](https://jrsoftware.org/isinfo.php) then makes an installer of it (for the current user, without administrator rights):
+```bash
+iscc installer.iss       # build\TarMass-1.0.0-setup.exe
 ```
 
 ## Project structure

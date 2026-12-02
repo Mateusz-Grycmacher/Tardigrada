@@ -1,3 +1,4 @@
+import re
 import sys
 import zipfile
 from collections import OrderedDict
@@ -6,15 +7,19 @@ from queue import Queue
 from threading import Thread
 
 from PyQt5 import QtGui, uic
-from PyQt5.QtCore import QUrl
-from PyQt5.QtWidgets import (QFileDialog, QTextEdit)
+from PyQt5.QtCore import QSize, QUrl, pyqtSignal
+from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox, QProgressBar, QTextEdit
+from gui import theme
 from gui.correction_tool import CorrectionTool
 from gui.help_window import HelpWindow
 from gui.utils import MsgWorker
+from version import VERSION
 
 
 class UI(CorrectionTool):
     """Application functionality base class"""
+    work_finished = pyqtSignal()  # emitted by the worker threads
+
     def __init__(self):
         super().__init__()
         icons_dir = self.find_file_dir("src/gui/icons")
@@ -22,6 +27,8 @@ class UI(CorrectionTool):
             with zipfile.ZipFile(icons_dir.parent / "icons.zip") as icons:
                 icons.extractall(icons_dir.parent)
         uic.loadUi(str(self.find_file_dir("src/gui/app_window.ui")), self)
+        self.tabler_dir = self.find_file_dir("src/gui/tabler")
+        theme.apply_theme(QApplication.instance(), self.find_file_dir("src/gui/style.qss"), self.tabler_dir)
         self.initialize_scene()
         self.textbox = self.findChild(QTextEdit, "textEdit")
         self.cursor = self.textbox.textCursor()
@@ -44,10 +51,10 @@ class UI(CorrectionTool):
         self.scale_method = None
 
         self.category_names = OrderedDict({
-            'eutardigrada black': 'eutar_bla',
-            'heterotardigrada echiniscus': 'heter_ech',
-            'eutardigrada translucent': 'eutar_tra',
-            'scale': 'scale'
+            'Eutardigrada black': 'eutar_bla',
+            'Heterotardigrada Echiniscus': 'heter_ech',
+            'Eutardigrada translucent': 'eutar_tra',
+            'Scale': 'scale'
         })
         self.models_names = {
             'YOLO26m pose': 'yolo',
@@ -55,10 +62,18 @@ class UI(CorrectionTool):
             'YOLO26 + HRNet': 'yolo_hrnet'
         }
         self.scale_methods = {
-            'find-contours + heuristics': 'contours',
-            'scale bar classifier': 'classifier'
+            'Scale bar classifier': 'classifier',
+            'Contours + rules (older)': 'contours'
+        }
+        self.interpolation_methods = {
+            'Quadratic': 'quadratic',
+            'Cubic': 'cubic',
+            'Linear': 'slinear'
         }
 
+        self.tabWidget.tabBar().setDrawBase(False)
+        self.set_icons()
+        self.create_status_bar()
         self.connect_widgets()
         self.set_variables()
 
@@ -69,6 +84,58 @@ class UI(CorrectionTool):
         else:
             return Path.cwd().parent / file_dir
 
+    def set_icons(self):
+        for widget, name, colour in (
+                (self.photosButton, "folder", theme.TEXT), (self.resultsButton, "folder", theme.TEXT),
+                (self.inferenceButton, "search", "#FFFFFF"), (self.calculateButton, "ruler-2", theme.TEXT),
+                (self.reportButton, "file-analytics", theme.TEXT), (self.stopButton, "player-stop", theme.DANGER),
+                (self.previousButton, "arrow-left", theme.TEXT), (self.nextButton, "arrow-right", theme.TEXT),
+                (self.instanceButton, "plus", theme.TEXT), (self.deleteButton, "trash", theme.TEXT),
+                (self.saveButton, "device-floppy", theme.TEXT), (self.actionOpen_Dir, "folder", theme.TEXT),
+                (self.actionChange_Save_Dir, "folder", theme.TEXT), (self.actionSave, "device-floppy", theme.TEXT),
+                (self.actionHelp, "help-circle", theme.TEXT), (self.actionAbout, "info-circle", theme.TEXT)):
+            widget.setIcon(theme.svg_icon(self.tabler_dir / f"{name}.svg", colour))
+            if hasattr(widget, "setIconSize"):
+                widget.setIconSize(QSize(18, 18))
+
+    def create_status_bar(self):
+        """What is running and its progress; in the correction tab also the colours of the classes"""
+        self.status_label = QLabel("Ready")
+        self.progress_bar = QProgressBar()
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setFixedWidth(260)
+        self.progress_label = QLabel()
+        self.progress_label.setMinimumWidth(140)
+        for widget in (self.status_label, self.progress_bar, self.progress_label):
+            self.statusbar.addWidget(widget)
+        self.statusbar.setContentsMargins(12, 0, 12, 0)
+        self.legend = QLabel("&nbsp;&nbsp;&nbsp;".join(
+            f'<span style="color:{theme.CLASS_COLOURS[label]}">&#9632;</span> {name}'
+            for name, label in self.category_names.items()))
+        self.statusbar.addPermanentWidget(self.legend)
+        self.legend.setVisible(False)
+        self.tabWidget.currentChanged.connect(
+            lambda: self.legend.setVisible(self.tabWidget.currentWidget() is self.correctionToolTab))
+
+    def set_running(self, status):
+        self.stop_flag = False
+        self.status_label.setText(status)
+        self.progress_bar.setRange(0, 0)  # busy, until the first count in the messages
+        self.progress_label.clear()
+        self.update_buttons()
+
+    def set_finished(self):
+        """Connected to the work_finished signal"""
+        self.status_label.setText("Ready")
+        self.progress_label.clear()
+        self.update_buttons()
+
+    def update_buttons(self):
+        for button in (self.inferenceButton, self.calculateButton, self.reportButton):
+            button.setEnabled(self.stop_flag)
+        self.stopButton.setEnabled(not self.stop_flag)
+        self.progress_bar.setVisible(not self.stop_flag)
+
     def connect_widgets(self):
         """Connect buttons and menu actions to the functions"""
         # menu
@@ -76,10 +143,14 @@ class UI(CorrectionTool):
         self.actionChange_Save_Dir.triggered.connect(self.select_folder_out)
         self.actionSave.setShortcut(QtGui.QKeySequence("Ctrl+s"))
         self.actionSave.triggered.connect(self.save_points)
-        self.menuHelp.triggered.connect(self.open_help)
+        self.actionHelp.triggered.connect(self.open_help)
+        self.actionAbout.triggered.connect(self.show_about)
+        self.work_finished.connect(self.set_finished)
 
         # control tab
-        self.inferenceButton.pressed.connect(self.start_inference)
+        self.photosButton.clicked.connect(self.select_folder_in)
+        self.resultsButton.clicked.connect(self.select_folder_out)
+        self.inferenceButton.clicked.connect(self.start_inference)
         self.stopButton.pressed.connect(self.stop_processing)
         self.calculateButton.pressed.connect(self.start_calc_mass)
         self.reportButton.pressed.connect(self.start_report)
@@ -88,26 +159,42 @@ class UI(CorrectionTool):
         self.detectionComboBox.currentTextChanged.connect(self.detection_algorithm_change)
         self.scaleComboBox.currentTextChanged.connect(self.scale_method_change)
         # correction tool tab
-        self.openImageButton.pressed.connect(self.open_image)
+        self.imagesListWidget.itemDoubleClicked.connect(self.open_image)
+        self.deleteButton.clicked.connect(self.delete_selected)
+        self.saveButton.clicked.connect(self.save_points)
         self.nextButton.pressed.connect(self.next_image)
         self.previousButton.pressed.connect(self.previous_image)
         self.instanceButton.pressed.connect(self.create_instance)
         self.scaleSpinBox.valueChanged.connect(self.scale_value_change)
+        self.scaleUnitComboBox.currentTextChanged.connect(self.scale_value_change)
+        self.scalePixelsSpinBox.valueChanged.connect(self.scale_pixels_change)
         self.autosaveBox.stateChanged.connect(self.auto_save_change)
 
     def set_variables(self):
         self.setWindowIcon(QtGui.QIcon(str(self.icon_path)))
         self.setMouseTracking(True)
-        self.spline_interpolation_algorithm = self.interpolationComboBox.currentText()
+        self.curve_algorithm_change(self.interpolationComboBox.currentText())
         self.detection_algorithm_change(self.detectionComboBox.currentText())
         self.scale_method_change(self.scaleComboBox.currentText())
         self.autosaveBox.setChecked(True)
+        self.update_buttons()
 
     def textbox_print_msg(self, msg):
-        """Add message to the textbox of the application's 'Control' tab"""
-        self.textbox.append(msg)
+        """Add message to the textbox of the application's 'Analysis' tab"""
+        text_format = QtGui.QTextCharFormat()
+        if "error" in msg.lower() or "traceback" in msg.lower():
+            text_format.setForeground(QtGui.QColor(theme.DANGER))
+        elif msg.rstrip().endswith(("finished.", "generated.")):
+            text_format.setForeground(QtGui.QColor(theme.SUCCESS))
         self.cursor.movePosition(QtGui.QTextCursor.End)
+        self.cursor.insertText(msg.strip("\n") + "\n", text_format)
         self.textbox.setTextCursor(self.cursor)
+
+        count = re.match(r"\[(\d+)/(\d+)\]", msg)
+        if count and not self.stop_flag:
+            self.progress_bar.setRange(0, int(count[2]))
+            self.progress_bar.setValue(int(count[1]))
+            self.progress_label.setText(f"{count[1]} of {count[2]} photos")
 
     def start_msg_thread(self):
         """Run message printing worker thread"""
@@ -134,7 +221,11 @@ class UI(CorrectionTool):
             ext_paths = sorted(self._folder_path_in.glob(f"*.{ext}"))
             self.images_paths.extend(ext_paths)
             for pth in ext_paths:
-                self.imagesListWidget.addItem(str(pth))
+                self.imagesListWidget.addItem(pth.name)
+                self.imagesListWidget.item(self.imagesListWidget.count() - 1).setToolTip(str(pth))
+        self.photosEdit.setText(str(self._folder_path_in))
+        self.photosEdit.setToolTip(str(self._folder_path_in))
+        self.update_photos_count()
 
     def select_folder_out(self):
         """Set output folder for the 'Inference' and 'Calculate statistics' processes"""
@@ -144,6 +235,12 @@ class UI(CorrectionTool):
         folder = QFileDialog.getExistingDirectory(self, "Choose output directory", str(path), QFileDialog.ShowDirsOnly)
         if folder:  # cancelled: keep the previous directory
             self._folder_path_out = Path(folder)
+            self.resultsEdit.setText(str(self._folder_path_out))
+            self.resultsEdit.setToolTip(str(self._folder_path_out))
+
+    def update_photos_count(self):
+        n = len(self.images_paths)
+        self.photosCountLabel.setText(str(n) if self.first_image else f"{self.current_image + 1} / {n}")
 
     def check_folders(self):
         """
@@ -164,9 +261,15 @@ class UI(CorrectionTool):
         self.auto_save = not self.auto_save
 
     def open_help(self):
-        file_url = f"file://{self.help_window.pdf_dir}"
         self.help_window.show()
-        self.help_window.webView.setUrl(QUrl(file_url))
+        self.help_window.webView.setUrl(QUrl.fromLocalFile(self.help_window.pdf_dir))
+
+    def show_about(self):
+        QMessageBox.about(self, "About TarMass", (
+            f"<h3>TarMass {VERSION}</h3><p>Tardigrade biomass estimation from microscope images.</p>"
+            "<p>License: GNU Affero General Public License v3.0 (AGPL-3.0), without warranty of any kind.<br>"
+            "Icons: Tabler Icons (MIT License).</p>"
+            '<p><a href="https://github.com/Mateusz-Grycmacher/Tardigrada">Source code</a></p>'))
 
     def inference_worker(self, stop):
         """Override this method - detect tardigrades and scales in images"""
@@ -181,34 +284,28 @@ class UI(CorrectionTool):
         pass
 
     def start_inference(self):
-        """Connected to the 'Inference' button - runs inference thread"""
-        if self.stop_flag:
-            if self.check_folders():
-                self.inference_thread = Thread(target=self.inference_worker, daemon=True,
-                                               args=(lambda: self.stop_proc_threads_flag,))
-                self.inference_thread.start()
-                self.stop_flag = False
-                self.msg_queue.put("Inference started.\n")
+        """Connected to the 'Detect tardigrades' button - runs inference thread"""
+        if self.stop_flag and self.check_folders():
+            self.set_running("Detecting tardigrades")
+            self.msg_queue.put("Inference started.\n")
+            self.inference_thread = Thread(target=self.inference_worker, daemon=True, args=(lambda: self.stop_proc_threads_flag,))
+            self.inference_thread.start()
 
     def start_calc_mass(self):
-        """Connected to the 'Calculate statistics' button - runs calc mass thread"""
-        if self.stop_flag:
-            if self.check_folders():
-                self.mass_calc_thread = Thread(target=self.calc_mass_worker, daemon=True,
-                                               args=(lambda: self.stop_proc_threads_flag,))
-                self.mass_calc_thread.start()
-                self.stop_flag = False
-                self.msg_queue.put("Calculating biomass started.\n")
+        """Connected to the 'Measure' button - runs calc mass thread"""
+        if self.stop_flag and self.check_folders():
+            self.set_running("Measuring")
+            self.msg_queue.put("Calculating biomass started.\n")
+            self.mass_calc_thread = Thread(target=self.calc_mass_worker, daemon=True, args=(lambda: self.stop_proc_threads_flag,))
+            self.mass_calc_thread.start()
 
     def start_report(self):
-        """Connected to the 'Generate report' button - runs report thread"""
-        if self.stop_flag:
-            if self.check_folders():
-                self.report_thread = Thread(target=self.report_worker, daemon=True,
-                                            args=(lambda: self.stop_proc_threads_flag,))
-                self.report_thread.start()
-                self.stop_flag = False
-                self.msg_queue.put("Report generation started.\n")
+        """Connected to the 'Create report' button - runs report thread"""
+        if self.stop_flag and self.check_folders():
+            self.set_running("Creating the report")
+            self.msg_queue.put("Report generation started.\n")
+            self.report_thread = Thread(target=self.report_worker, daemon=True, args=(lambda: self.stop_proc_threads_flag,))
+            self.report_thread.start()
 
     def clear_info(self):
         self.textbox.clear()
@@ -216,8 +313,8 @@ class UI(CorrectionTool):
         self.textbox.setTextCursor(self.cursor)
 
     def curve_algorithm_change(self, method):
-        """Connected to the 'Line fitting algorithm' combo box - changes spline interpolation algorithm"""
-        self.spline_interpolation_algorithm = method
+        """Connected to the 'Body curve fit' combo box - changes spline interpolation algorithm"""
+        self.spline_interpolation_algorithm = self.interpolation_methods[method]
 
     def detection_algorithm_change(self, method):
         self.inference_model_name = self.models_names[method]
@@ -230,13 +327,14 @@ class UI(CorrectionTool):
         """Sends flag to stop processing for inference and mass calc threads"""
         if not self.stop_flag:
             self.stop_proc_threads_flag = True
+            self.status_label.setText("Stopping…")
+            self.stopButton.setEnabled(False)
         else:
             msg = "Processing not started.\n"
             self.msg_queue.put(msg)
 
     def open_image(self):
-        """Connected to the 'Open selected image' button in 'Correction tool' tab -
-        opens the image selected in images list widget"""
+        """Connected to the double click on the list of photos - opens the photo selected in it"""
         if len(self.images_paths) > 0:
             img_path = self.imagesListWidget.currentItem()
             if img_path is not None:
@@ -244,27 +342,32 @@ class UI(CorrectionTool):
                     self.save_points()
                 img_num = self.imagesListWidget.currentRow()
                 self.current_image = img_num
-                self.set_scene(Path(img_path.text()))
+                self.set_scene(self.images_paths[img_num])
                 self.first_image = False
+                self.update_photos_count()
             else:
                 msg = "Image not selected.\n"
                 self.msg_queue.put(msg)
 
     def update_img(self, i):
+        if self.first_image:  # no photo opened yet: start with the first one
+            self.current_image, i = 0, 0
         self.current_image += i
         self.set_scene(self.images_paths[self.current_image])
+        self.first_image = False
         self.imagesListWidget.setCurrentRow(self.current_image)
+        self.update_photos_count()
 
     def next_image(self):
-        """Connected to the 'Next' button in 'Correction tool' tab"""
+        """Connected to the 'Next' button in 'Correction' tab"""
         if self.auto_save:
             self.save_points()
 
-        if self.current_image + 1 <= len(self.images_paths) - 1:
+        if self.images_paths and (self.first_image or self.current_image + 1 <= len(self.images_paths) - 1):
             self.update_img(1)
 
     def previous_image(self):
-        """Connected to the 'Previous' button in 'Correction tool' tab"""
+        """Connected to the 'Previous' button in 'Correction' tab"""
         if self.auto_save:
             self.save_points()
 
