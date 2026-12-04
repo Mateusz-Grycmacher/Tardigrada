@@ -1,13 +1,18 @@
 from argparse import ArgumentParser
+from functools import partial
 import tempfile
 from pathlib import Path
 
+import numpy as np
 import yaml
 from ultralytics import YOLO
+from ultralytics.models.yolo.pose import PoseTrainer
+from ultralytics.utils.instance import Instances
 
 import keypoints_detector.config as cfg
 from keypoints_detector.split_dataset import excluded_images, repeat_factors
 from keypoints_detector.yolo.labels import NAMES, write_labels
+from keypoints_detector.zoom import zoom, zoom_window
 from synthetic.training import yolo_images
 
 YOLO_DIR = Path(__file__).resolve().parent
@@ -49,6 +54,45 @@ def dataset_yaml(synthetic=0):
     return str(out_file)
 
 
+def zoomed_label(label, rng, prob=cfg.YOLO_ZOOM_PROB):
+    """A label of the YOLO dataset (get_image_and_label: the loaded image and the normalized instances) zoomed in
+    around a tardigrade with probability prob (zoom.py)."""
+    instances = label["instances"]
+    if rng.random() >= prob or len(instances) == 0:
+        return label
+    image = label["img"]
+    height, width = image.shape[:2]
+    instances.convert_bbox("xyxy")
+    instances.denormalize(width, height)
+    window = zoom_window(instances.bboxes, width, height, rng)
+    if window is None:
+        instances.normalize(width, height)
+        return label
+    label["img"], boxes, keypoints, keep = zoom(image, instances.bboxes, instances.keypoints, window)
+    segments = instances.segments[keep] if len(instances.segments) else instances.segments
+    label["instances"] = Instances(boxes.astype(np.float32), segments, keypoints.astype(np.float32),
+                                   bbox_format="xyxy", normalized=False)
+    label["instances"].normalize(width, height)
+    label["cls"] = label["cls"][keep]
+    return label
+
+
+def zoomed_image_and_label(load, index):
+    # a new generator for every image: the data loader workers would repeat the draws of one
+    return zoomed_label(load(index), np.random.default_rng())
+
+
+class ZoomPoseTrainer(PoseTrainer):
+    """PoseTrainer whose train images are zoomed in around a tardigrade with probability cfg.YOLO_ZOOM_PROB, before
+    the augmentation of Ultralytics (also the images that the mosaic adds); val is not changed."""
+
+    def build_dataset(self, img_path, mode="train", batch=None):
+        dataset = super().build_dataset(img_path, mode, batch)
+        if mode == "train" and cfg.YOLO_ZOOM_PROB > 0:
+            dataset.get_image_and_label = partial(zoomed_image_and_label, dataset.get_image_and_label)
+        return dataset
+
+
 def train(model_name="yolo26m-pose", name=None, synthetic=0, **overrides):
     """YOLO26m-pose (COCO-pose weights): the YOLO model of the app and the detector of the boxes for HRNet."""
     model = YOLO(f"{model_name}.yaml").load(f"{model_name}.pt")
@@ -56,6 +100,7 @@ def train(model_name="yolo26m-pose", name=None, synthetic=0, **overrides):
     return model.train(
         data=dataset_yaml(synthetic),
         cfg=str(YOLO_DIR / "params.yaml"),
+        trainer=ZoomPoseTrainer,
         project=YOLO_DIR / "runs",  # runs/<name>, so the weights the app loads (runs/pose/...) are not overwritten
         name=name or ("train_synthetic" if synthetic else "train"),
         **overrides,

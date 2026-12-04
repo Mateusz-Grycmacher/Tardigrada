@@ -48,6 +48,7 @@ The model starts from the torchvision COCO person keypoints weights (frozen Batc
 - images resized to `MIN_SIZE = 1024` (shorter side), anchors 16–256 px on P2–P6 with aspect ratios 0.33–3 (the objects are 23–121 px after resizing for 90 % of them); the RPN classification and regression layers are new because of the 5 anchors per location;
 - `BATCH_SIZE = 1` (the most that fits a 6 GB GPU), learning rate `LR_PER_IMAGE * BATCH_SIZE` (torchvision: 0.02 per 16 images), warm-up, steps at `MILESTONES`, 50 epochs;
 - the photos with the rare class (heter) are drawn about 2× (`REPEAT_THRESH`, the same for YOLO);
+- zoom augmentation (`keypoints_detector/zoom.py`, training only): with `KPT_RCNN_ZOOM_PROB` a window around a tardigrade and its neighbours is cut out and enlarged by the resizing, 1.5–4× (`ZOOM_RANGE`), as at a higher magnification of the microscope (it was a fixed 800 px crop, about 2.4×);
 - in the app the photo is also processed in overlapping tiles, so small tardigrades are not lost.
 
 The best checkpoint has the highest keypoint AP on val (epoch 47 of 50: keypoint AP 0.543, AP50 0.717, box mAP50 0.982). Training takes about 1.3 h (about 90 s per epoch).
@@ -64,7 +65,7 @@ python test.py           # box mAP and keypoint AP of keypoints_detector_best.pt
 - Checkpoints: `kpt_rcnn/checkpoints/` (`keypoints_detector_best.pth` has the highest keypoint AP on val)
 
 ## YOLO26-pose
-YOLO26m-pose (Ultralytics 8.4), fine-tuned from the COCO-pose weights at imgsz 1280 with batch 2 (the largest that fits a 6 GB GPU). It is the YOLO model of the app and the detector of the boxes for YOLO + HRNet. YOLO labels are in `datasets/dataset_270/labels` (one `.txt` per image). `convert_labels()` in `yolo/train.py` recreates them from the COCO annotations.
+YOLO26m-pose (Ultralytics 8.4), fine-tuned from the COCO-pose weights at imgsz 1280 with batch 2 (the largest that fits a 6 GB GPU). It is the YOLO model of the app and the detector of the boxes for YOLO + HRNet. YOLO labels are in `datasets/dataset_270/labels` (one `.txt` per image). `convert_labels()` in `yolo/train.py` recreates them from the COCO annotations. Besides the augmentation of Ultralytics (`yolo/params.yaml`), `ZoomPoseTrainer` enlarges a share of the train images (`YOLO_ZOOM_PROB`, also the images the mosaic adds) 1.5–4× around a tardigrade and its neighbours (`keypoints_detector/zoom.py`, `ZOOM_RANGE`); tardigrades cut by the edge keep their label if 80 % of the box is left, with the keypoints outside invisible. Val is not augmented. HRNet does not need it: each tardigrade is scaled to its 256×256 crop.
 
 ```bash
 cd /tarmass/src/keypoints_detector/yolo

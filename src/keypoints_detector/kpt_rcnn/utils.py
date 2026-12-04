@@ -142,29 +142,3 @@ def create_losses_dict():
     losses = OrderedDict({key: [] for key in losses_names})
 
     return losses_names, losses
-
-
-def random_bbox_crop_roi(bboxes, img_shape, side_len=800):
-    if img_shape[0] < side_len or img_shape[1] < side_len:
-        return np.array([0, 0, img_shape[1], img_shape[0]])
-
-    bbox = bboxes[random.randint(0, bboxes.shape[0] - 1)]
-    half_len = (side_len // 2)
-
-    x_center = np.mean([bbox[[0, 2]]])
-    y_center = np.mean([bbox[[1, 3]]])
-
-    crop = np.array([x_center - half_len,
-                     y_center - half_len,
-                     x_center + half_len,
-                     y_center + half_len], dtype=int)
-
-    d_x_left = min([0, crop[0]])
-    d_x_right = min([0, img_shape[1] - crop[2]])
-    d_y_top = min([0, crop[1]])
-    d_y_bot = min([0, img_shape[0] - crop[3]])
-
-    crop[[0, 2]] += abs(d_x_left) - abs(d_x_right)
-    crop[[1, 3]] += abs(d_y_top) - abs(d_y_bot)
-
-    return crop

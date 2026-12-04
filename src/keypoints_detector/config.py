@@ -104,6 +104,11 @@ SHUFFLE_TRAIN = True
 # repeat factor sampling of the train images (as in LVIS), 0 turns it off: an image is repeated
 # max(1, sqrt(REPEAT_THRESH / f)) times, f = fraction of train images with its rarest class (heter_ech: ~2x)
 REPEAT_THRESH = 0.3
+# zoom augmentation (zoom.py, training only): a share of the training photos is enlarged around a tardigrade and its
+# neighbours, as at a higher magnification; Keypoint R-CNN crops around a tardigrade with KPT_RCNN_ZOOM_PROB
+ZOOM_RANGE = (1.5, 4.0)
+YOLO_ZOOM_PROB = 0.3
+KPT_RCNN_ZOOM_PROB = 0.5
 # DATASET
 MIN_SIZE = 1024  # images are resized to this shorter side, objects are small
 MAX_SIZE = 1600
