@@ -6,8 +6,10 @@ whole scene then seen through a simulated microscope (optics.py), labelled in th
     python -m synthetic.compose -n 2000 --workers 8                # parallel processes (default: all cores but 2)
 
 The model must not be able to tell the class by the background, so:
-- background: synthetic (background.py, --synthetic_background share, any colour from white to almost black,
-  texture, debris), on which the skins of every class are pasted regardless of the photo they come from; or a real
+- background: synthetic (--synthetic_background share): procedural (background.py, any colour from white to almost
+  black, texture, much debris, algae cells and filaments) or a photo of other organisms of the same samples
+  (rotifers, nematodes, ciliates, desmids..., download_other.py, --other_background share: look-alikes that must not be
+  detected), on which the skins of every class are pasted regardless of the photo they come from; or a real
   train photo with its own annotated tardigrades, where only skins from photos with a similar background colour are
   pasted (Lab distance < --max_bg_distance), and the whole scene then gets a colour transform;
 - skins: a moderate photometric augmentation only (brightness, contrast, gamma, hue, saturation): a black and a
@@ -37,6 +39,8 @@ changed by more than 2 %, if the area of its mask changed by more than 10 % (a f
 by the edge of the mapped band, or if it can hardly be seen against the background (MIN_CONTRAST). Only the train
 split is used (base photos and skins), so val and test stay independent.
 The pasted tardigrades keep away from the edge of the frame (EDGE_MARGIN); the real ones are where they are.
+A share of the scenes (--zoom) is seen closer: one tardigrade and its neighbours enlarged up to 4x, as at a higher
+magnification of the microscope.
 Tardigrades with a keypoint outside the frame have no label: their biomass can't be measured.
 """
 import json
@@ -58,6 +62,7 @@ from synthetic.repose import repose
 from synthetic.skins import OUT_DIR as SKINS_DIR, background_colour
 
 OUT_DIR = Path(cfg.REPO_ROOT) / "src/keypoints_detector/datasets/synthetic_v2"
+OTHER_DIR = Path(cfg.REPO_ROOT) / "src/keypoints_detector/datasets/open_web_other"  # download_other.py
 MAX_UPSCALE = 1.15
 EDGE_MARGIN = 0.07  # of the frame on each side left free by the pasted tardigrades (the lens distortion cuts it)
 MIN_CONTRAST = 15  # mean Lab distance of a pasted tardigrade from the background around it
@@ -352,6 +357,60 @@ def compose_scene(base, base_anns, synthetic, skins, skin_images, stats, counts,
     return scene, labels
 
 
+def other_background(path, rng, size=(1920, 2560)):
+    """A photo of other organisms (download_other.py) as the background: a random 4:3 part of it (60-100 %), mirrored
+    or turned at random, at the size of the scenes. None if it can't be read."""
+    image = cv2.imread(str(path))
+    if image is None:
+        return None
+    if rng.random() < 0.5:
+        image = cv2.rotate(image, cv2.ROTATE_90_CLOCKWISE)
+    if rng.random() < 0.5:
+        image = image[:, ::-1]
+    h, w = image.shape[:2]
+    crop_w = min(w, h * size[1] / size[0]) * np.sqrt(rng.uniform(0.6, 1.0))
+    crop_h = crop_w * size[0] / size[1]
+    x0, y0 = rng.uniform(0, w - crop_w), rng.uniform(0, h - crop_h)
+    crop = image[int(y0):int(y0 + crop_h), int(x0):int(x0 + crop_w)]
+    return cv2.resize(crop, (size[1], size[0]), interpolation=cv2.INTER_CUBIC)
+
+
+def zoom(scene, labels, rng, min_factor=1.5, max_factor=4.0, max_fill=0.8):
+    """A closer look at one tardigrade and its neighbours (a higher magnification of the microscope): a window of the
+    scene, enlarged min_factor-max_factor times to the size of the scene, around a tardigrade (the larger ones more
+    often), which still fits in max_fill of the frame. The labels are moved with it; tardigrades with a keypoint
+    outside the window lose their label (cut by the edge of the frame)."""
+    if not labels:
+        return scene, labels, 1.0
+    h, w = scene.shape[:2]
+    sizes = np.array([max(label["bbox"][2], label["bbox"][3]) for label in labels], dtype=np.float64)
+    anchor = labels[rng.choice(len(labels), p=sizes / sizes.sum())]
+    x, y, bw, bh = anchor["bbox"]
+    fit = max_fill * min(w / max(bw, 1), h / max(bh, 1))
+    factor = float(min(rng.uniform(min_factor, max_factor), fit))
+    if factor <= 1.05:
+        return scene, labels, 1.0
+    size = w / factor  # the window width, 4:3 as the scene
+    cx, cy = x + bw / 2 + rng.normal(0, 0.1) * size, y + bh / 2 + rng.normal(0, 0.1) * size * h / w
+    x0 = float(np.clip(cx - size / 2, 0, w - size))
+    y0 = float(np.clip(cy - size * h / w / 2, 0, h - size * h / w))
+    window = scene[int(y0):int(np.ceil(y0 + size * h / w)), int(x0):int(np.ceil(x0 + size))]
+    matrix = np.float32([[factor, 0, -(x0 - int(x0)) * factor], [0, factor, -(y0 - int(y0)) * factor]])
+    zoomed = cv2.warpAffine(window, matrix, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
+    moved = []
+    for label in labels:
+        kpts = np.array(label["keypoints"], dtype=np.float64).reshape(-1, 3)
+        kpts[:, :2] = (kpts[:, :2] - [x0, y0]) * factor
+        if (kpts[:, :2] < 0).any() or (kpts[:, 0] >= w).any() or (kpts[:, 1] >= h).any():
+            continue
+        bx, by, bw_, bh_ = label["bbox"]
+        x1, y1 = max(0.0, (bx - x0) * factor), max(0.0, (by - y0) * factor)
+        x2, y2 = min(w, (bx + bw_ - x0) * factor), min(h, (by + bh_ - y0) * factor)
+        moved.append(dict(label, bbox=[x1, y1, x2 - x1, y2 - y1],
+                          keypoints=[round(float(v), 2) for v in kpts.ravel()]))
+    return zoomed, moved, factor
+
+
 def draw_preview(scene, labels):
     preview = scene.copy()
     for label in labels:
@@ -403,6 +462,7 @@ def generate_chunk(indices):
     args, images, per_image, stats, skins = (DATA[k] for k in ("args", "images", "per_image", "stats", "skins"))
     out = Path(args.out_dir)
     image_ids = list(images)
+    others = sorted((Path(args.other_dir) / "images").rglob("*.jpg")) if args.other_background > 0 else []
     # photos with many black tardigrades less often: they would raise the share of the most common class
     weights = np.array([1 / (1 + sum(a["category_id"] == 1 for a in per_image[i])) for i in image_ids])
     weights /= weights.sum()
@@ -411,9 +471,13 @@ def generate_chunk(indices):
     for n in indices:
         rng = np.random.default_rng([args.seed, n])
         synthetic = rng.random() < args.synthetic_background
-        if synthetic:
-            base, base_anns, base_name = synthetic_background(rng), [], "synthetic"
-        else:
+        base = None
+        if synthetic and others and rng.random() < args.other_background / args.synthetic_background:
+            path = others[rng.integers(len(others))]
+            base, base_anns, base_name = other_background(path, rng), [], f"other:{path.name}"
+        if synthetic and base is None:
+            base, base_anns, base_name = synthetic_background(rng, clutter=True), [], "synthetic"
+        if not synthetic:
             base_id = image_ids[rng.choice(len(image_ids), p=weights)]
             base_name = images[base_id]["file_name"]
             base, base_anns = cv2.imread(str(Path(cfg.IMAGES_PATH) / base_name)), per_image[base_id]
@@ -421,6 +485,9 @@ def generate_chunk(indices):
         if not synthetic and not args.no_colour_aug:
             scene = augment_scene_colours(scene, rng)
         before = Counter(label["category_id"] for label in labels)
+        factor = 1.0
+        if rng.random() < args.zoom:
+            scene, labels, factor = zoom(scene, labels, rng)
         # one colour transform per scene: the strong one of the real backgrounds or the camera's, not both
         scene, labels, profile = simulate(scene, labels, rng, colour=synthetic and not args.no_colour_aug)
         counts.subtract(before - Counter(label["category_id"] for label in labels))  # cut by the edge, not visible
@@ -429,7 +496,7 @@ def generate_chunk(indices):
         if args.preview:
             cv2.imwrite(str(out / "preview" / name), draw_preview(scene, labels), [cv2.IMWRITE_JPEG_QUALITY, 85])
         scenes.append(dict(n=n, file_name=name, width=scene.shape[1], height=scene.shape[0], background=base_name,
-                           microscope=profile, labels=labels))
+                           microscope=profile, zoom=round(factor, 3), labels=labels))
     return scenes
 
 
@@ -463,7 +530,7 @@ def main(args):
         image_id = scene["n"] + 1
         result["images"].append(dict(id=image_id, file_name=scene["file_name"], width=scene["width"],
                                      height=scene["height"], background=scene["background"],
-                                     microscope=scene["microscope"]))
+                                     microscope=scene["microscope"], zoom=scene["zoom"]))
         for label in scene["labels"]:
             x, y, w, h = label["bbox"]
             result["annotations"].append(dict(id=len(result["annotations"]) + 1, image_id=image_id,
@@ -485,6 +552,11 @@ if __name__ == "__main__":
     parser.add_argument("--min_new", type=int, default=6)
     parser.add_argument("--max_new", type=int, default=20)
     parser.add_argument("--synthetic_background", type=float, default=0.85, help="share of synthetic backgrounds")
+    parser.add_argument("--other_background", type=float, default=0.3,
+                        help="share of the scenes on photos of other organisms (part of --synthetic_background)")
+    parser.add_argument("--other_dir", default=str(OTHER_DIR))
+    parser.add_argument("--zoom", type=float, default=0.25, help="share of the scenes seen closer (one tardigrade "
+                                                                  "or a group enlarged)")
     parser.add_argument("--overlap", type=float, default=0.2, help="share of pasted tardigrades over another one")
     parser.add_argument("--max_bg_distance", type=float, default=12.0,
                         help="Lab distance of the backgrounds (real backgrounds only)")

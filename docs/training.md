@@ -132,12 +132,13 @@ python scale_detector/eval_synthetic.py --classifier          # recall and false
 - The value next to the bar is read with EasyOCR, which is not trained here.
 
 ## Synthetic scenes
-`synthetic/compose.py` makes training scenes from the tardigrades of the **train split**: cut out with SAM 2.1 (`synthetic/skins.py`, about 10 min), re-posed along a new body axis with their keypoints (`synthetic/repose.py`) and pasted on procedural (85 %) or real train photos, then seen through a simulated microscope (`synthetic/optics.py`). The classes are balanced towards *Echiniscus* (60 %, translucent 30 %, black 10 %). Tardigrades with a keypoint outside the frame get no label. It is not part of the app, the installer or the Docker image.
+`synthetic/compose.py` makes training scenes from the tardigrades of the **train split**: cut out with SAM 2.1 (`synthetic/skins.py`, about 10 min), re-posed along a new body axis with their keypoints (`synthetic/repose.py`) and pasted on procedural backgrounds with debris, algae cells and filaments (55 %), on photos of other organisms of the same samples (30 %: rotifers, nematodes, ciliates, testate amoebae, desmids, cyanobacteria, euglenids, gastrotrichs, ostracods; openly licensed iNaturalist photos, `keypoints_detector/open_dataset/download_other.py`, look-alikes the models must not detect) or on real train photos (15 %), then seen through a simulated microscope (`synthetic/optics.py`). A quarter of the scenes is seen closer (one tardigrade and its neighbours enlarged 1.5–4×, a higher magnification). The classes are balanced towards *Echiniscus* (60 %, translucent 30 %, black 10 %). Tardigrades with a keypoint outside the frame get no label. It is not part of the app, the installer or the Docker image.
 
 ```bash
 cd /tarmass/src
 python -m synthetic.skins                                    # datasets/synthetic_skins (SAM weights: synthetic/weights/sam2.1_b.pt)
 python -m synthetic.skins --classes 2 3 --min_size 60        # more of the rare classes
+python -m keypoints_detector.open_dataset.download_other     # datasets/open_web_other: photos of other organisms
 python -m synthetic.compose -n 20 --preview -o /tmp/scenes   # a few scenes to check first
 python -m synthetic.compose -n 2000 --seed 100               # datasets/synthetic_v2 (1.6 GB, about 15 min on 14 processes)
 python -m synthetic.check_realism -n 50                      # the model of the app on the scenes

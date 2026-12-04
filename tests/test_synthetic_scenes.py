@@ -133,3 +133,26 @@ def test_contrast_tells_an_invisible_tardigrade():
     piece[5:15, 5:15] = (25, 25, 25, 255)
     dark, light = np.full((40, 40, 3), 20, np.uint8), np.full((40, 40, 3), 230, np.uint8)
     assert compose.contrast(piece, dark, 5, 5) < compose.MIN_CONTRAST < compose.contrast(piece, light, 5, 5)
+
+
+def test_zoom_moves_the_labels_and_drops_the_cut_ones():
+    scene = np.zeros((300, 400, 3), np.uint8)
+    inside, outside = label(180, 130, 40, 30), label(0, 0, 30, 20)
+    for item in (inside, outside):
+        x, y, w, h = item["bbox"]
+        scene[int(y + h / 2), int(x + w / 2)] = 255  # a dot where the keypoints are
+    zoomed, kept, factor = compose.zoom(scene, [inside, outside], np.random.default_rng(1), min_factor=2.5,
+                                        max_factor=2.5)
+    assert factor > 1 and len(kept) == 1
+    x, y = np.array(kept[0]["keypoints"]).reshape(-1, 3)[0, :2]
+    ys, xs = np.nonzero(zoomed[..., 0] > 60)
+    assert abs(xs.mean() - x) < factor and abs(ys.mean() - y) < factor
+    x0, y0, w, h = kept[0]["bbox"]
+    assert w == pytest.approx(40 * factor) and h == pytest.approx(30 * factor)
+
+
+def test_other_background_has_the_size_of_the_scenes(tmp_path):
+    cv2.imwrite(str(tmp_path / "a.jpg"), np.full((900, 600, 3), 90, np.uint8))
+    image = compose.other_background(tmp_path / "a.jpg", np.random.default_rng(0))
+    assert image.shape == (1920, 2560, 3)
+    assert compose.other_background(tmp_path / "missing.jpg", np.random.default_rng(0)) is None
