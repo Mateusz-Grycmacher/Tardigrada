@@ -122,10 +122,10 @@ def test_paste_over_the_keypoints_of_another_tardigrade_is_noticed():
 
 def test_next_class_is_the_one_furthest_below_its_share():
     rng = np.random.default_rng(0)
-    targets = {2: 0.45, 3: 0.35, 1: 0.2}
-    assert compose.next_class(Counter({1: 10, 2: 0, 3: 10}), targets, rng) == 2
-    assert compose.next_class(Counter({1: 10, 2: 0, 3: 1}), targets, rng, allowed={1, 3}) == 3
-    assert compose.next_class(Counter({1: 10, 2: 0, 3: 1}), targets, rng, allowed={1}) is None
+    targets = {"heter": 0.6, "eutar": 0.4}
+    assert compose.next_class(Counter({"eutar": 10, "heter": 0}), targets, rng) == "heter"
+    assert compose.next_class(Counter({"eutar": 1, "heter": 10}), targets, rng, allowed={"eutar"}) == "eutar"
+    assert compose.next_class(Counter({"eutar": 10, "heter": 0}), targets, rng, allowed={"eutar"}) is None
 
 
 def test_contrast_tells_an_invisible_tardigrade():

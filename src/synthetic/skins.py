@@ -4,6 +4,8 @@ a SAM 2.1 mask, with its keypoints, class and the background colour of its photo
     python -m synthetic.skins                    # train split, objects >= 75 px (sqrt of the box area)
     python -m synthetic.skins --limit 50         # a quick check
     python -m synthetic.skins --classes 2 3 --min_size 60   # more of the rare classes (adds to the bank)
+    python -m synthetic.skins --dataset annotate_heter        # the train split of annotated internet photos
+                                                              # (keypoints_detector.open_dataset.to_coco first)
 
 Only the train split is used, so that val and test stay independent of the synthetic data. SAM is prompted with the
 box, the 5 axis keypoints (positive) and the centres of the other tardigrades in the crop (negative); the component
@@ -11,8 +13,11 @@ with the axis is kept. A mask is rejected if it misses an axis keypoint, if the 
 outline or if its area does not fit the length and width of the annotation. Small specimens are not cut out (the mask
 is unreliable below ~8 px of width): the scenes make small specimens by scaling large ones down.
 
-Output (datasets/synthetic_skins): <id>.png (RGBA crop: the alpha is the mask, feathered) and skins.json (keypoints
-in the crop, class, size, source image, background colour, the margins of the annotated box around the mask).
+The classes left out of the training (cfg.EXCLUDED_FROM_TRAINING) are not cut out.
+
+Output (datasets/synthetic_skins): <key>.png (RGBA crop: the alpha is the mask, feathered) and skins.json (keypoints
+in the crop, class, size, source dataset and image, background colour, the margins of the annotated box around the
+mask). The key is the annotation id for dataset_270 and <dataset>_<annotation id> for another dataset.
 """
 import json
 from argparse import ArgumentParser
@@ -25,7 +30,8 @@ import numpy as np
 import keypoints_detector.config as cfg
 from keypoints_detector.metrics import body_measurements, box_size
 
-OUT_DIR = Path(cfg.REPO_ROOT) / "src/keypoints_detector/datasets/synthetic_skins"
+DATASETS_DIR = Path(cfg.REPO_ROOT) / "src/keypoints_detector/datasets"
+OUT_DIR = DATASETS_DIR / "synthetic_skins"
 SAM_WEIGHTS = Path(cfg.REPO_ROOT) / "src/synthetic/weights/sam2.1_b.pt"
 
 
@@ -55,11 +61,21 @@ def check_mask(mask, kpts, length, width):
     return None
 
 
+def dataset_paths(dataset, split):
+    """(annotation file, images folder, split file, key prefix) of dataset_270 (None) or of a folder of annotated
+    photos (open_dataset/to_coco.py: annotations.json, the photos and splits/ in it)."""
+    if dataset is None:
+        return Path(cfg.ANNOTATION_FILE_PATH), Path(cfg.IMAGES_PATH), Path(cfg.SPLITS_DIR) / f"{split}.txt", ""
+    folder = Path(dataset) if Path(dataset).is_absolute() else DATASETS_DIR / dataset
+    return folder / "annotations.json", folder, folder / "splits" / f"{split}.txt", f"{folder.name}_"
+
+
 def main(args):
     from ultralytics import SAM
     sam = SAM(str(args.sam))
-    coco = json.loads(Path(cfg.ANNOTATION_FILE_PATH).read_text())
-    names = set((Path(cfg.SPLITS_DIR) / f"{args.split}.txt").read_text().splitlines()) - {""}
+    annotation_file, images_dir, split_file, prefix = dataset_paths(args.dataset, args.split)
+    coco = json.loads(annotation_file.read_text())
+    names = set(split_file.read_text().splitlines()) - {""}
     images = {i["id"]: i for i in coco["images"] if i["file_name"] in names}
     per_image = defaultdict(list)
     for ann in coco["annotations"]:
@@ -78,13 +94,14 @@ def main(args):
         boxes[:, 2:] += boxes[:, :2]
         sizes = box_size(boxes)
         for index, (ann, box, size) in enumerate(zip(anns, boxes, sizes)):
-            if str(ann["id"]) in skins or size < args.min_size or (args.classes and ann["category_id"] not in
-                                                                                  args.classes):
+            key = f"{prefix}{ann['id']}"
+            if key in skins or size < args.min_size or (args.classes and ann["category_id"] not in args.classes) \
+                    or cfg.ANNOTATION_CLASSES[ann["category_id"]] in cfg.EXCLUDED_FROM_TRAINING:
                 continue
             if args.limit and done >= args.limit:
                 break
             if image is None:
-                image = cv2.imread(str(Path(cfg.IMAGES_PATH) / name))
+                image = cv2.imread(str(images_dir / name))
                 bg = background_colour(image)
             kpts = np.array(ann["keypoints"], dtype=np.float64).reshape(cfg.KEYPOINTS, 3)[:, :2]
             margin = 0.35 * max(box[2] - box[0], box[3] - box[1])
@@ -123,14 +140,14 @@ def main(args):
                 continue
             # alpha: the mask, dilated by 1 px and feathered (the soft edge of the animal stays)
             alpha = cv2.GaussianBlur(cv2.dilate(mask.astype(np.uint8) * 255, np.ones((3, 3), np.uint8)), (5, 5), 0)
-            cv2.imwrite(str(out / f"{ann['id']}.png"), np.dstack([crop, alpha]))
+            cv2.imwrite(str(out / f"{key}.png"), np.dstack([crop, alpha]))
             ys, xs = np.nonzero(mask)
             mask_box = [xs.min(), ys.min(), xs.max() + 1, ys.max() + 1]
-            skins[str(ann["id"])] = dict(
-                file=f"{ann['id']}.png", category_id=ann["category_id"], keypoints=k.tolist(), box=local_box,
+            skins[key] = dict(
+                file=f"{key}.png", category_id=ann["category_id"], keypoints=k.tolist(), box=local_box,
                 box_margin=[mask_box[0] - local_box[0], mask_box[1] - local_box[1], local_box[2] - mask_box[2],
                             local_box[3] - mask_box[3]],
-                length=float(length[0]), width=float(width[0]), size=float(size), source=name, background=bg)
+                length=float(length[0]), width=float(width[0]), size=float(size), source=name, dataset=args.dataset or "dataset_270", background=bg)
             if done % 100 == 0:
                 index_path.write_text(json.dumps(skins))
                 print(f"{done} objects, {len(skins)} skins, rejected: {dict(rejected)}", flush=True)
@@ -139,12 +156,14 @@ def main(args):
     index_path.write_text(json.dumps(skins))
     per_class = defaultdict(int)
     for skin in skins.values():
-        per_class[cfg.INSTANCE_CATEGORY_NAMES[skin["category_id"]]] += 1
+        per_class[cfg.ANNOTATION_CLASSES[skin["category_id"]]] += 1
     print(f"{len(skins)} skins {dict(per_class)}, rejected in this run: {dict(rejected)}")
 
 
 if __name__ == "__main__":
     parser = ArgumentParser()
+    parser.add_argument("--dataset", default=None,
+                        help="a folder of annotated photos in datasets/ (e.g. annotate_heter); default: dataset_270")
     parser.add_argument("--split", default="train")
     parser.add_argument("--min_size", type=float, default=75, help="sqrt of the box area [px]")
     parser.add_argument("--limit", type=int, default=0, help="at most this many objects (0: all)")

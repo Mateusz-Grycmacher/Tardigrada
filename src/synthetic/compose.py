@@ -28,8 +28,10 @@ The model must not be able to tell the class by the background, so:
   lens distortion (labels moved with it), camera resolution, noise, white balance, JPEG.
 
 Classes are balanced over all objects of the scenes (also the real ones of the real backgrounds) towards
---class_targets (Echiniscus most, then translucent, then black): each pasted tardigrade is of the class furthest
-below its target share, and the real backgrounds are drawn less often the more black tardigrades they have.
+--class_targets of the classes the models learn (cfg.training_class: Heterotardigrada more than Eutardigrada): each
+pasted tardigrade is of the class furthest below its target share, and the real backgrounds are drawn less often the
+more Eutardigrada they have. A pasted tardigrade keeps the finer class of its skin in the annotations. The skins may
+come from several datasets (skins.py --dataset): dataset_270 and the annotated internet photos.
 
 Each pasted tardigrade: the pose is the total bend of a random train annotation of its class (and its S-shape share),
 mirrored at random, any rotation; the size of a random train annotation of the class (only by scaling down, at most
@@ -67,7 +69,7 @@ MAX_UPSCALE = 1.15
 EDGE_MARGIN = 0.07  # of the frame on each side left free by the pasted tardigrades (the lens distortion cuts it)
 MIN_CONTRAST = 15  # mean Lab distance of a pasted tardigrade from the background around it
 CHUNK = 10  # scenes generated in one process with a common class balance
-CLASS_TARGETS = {2: 0.6, 3: 0.3, 1: 0.1}  # heter_ech, eutar_tra, eutar_bla
+CLASS_TARGETS = {"heter": 0.6, "eutar": 0.4}  # shares of the classes the models learn (cfg.training_class)
 
 
 def total_bend(kpts):
@@ -79,7 +81,7 @@ def total_bend(kpts):
 
 
 def train_statistics(coco, train_ids):
-    """Per class: bends, S-shapes and sizes of the train annotations; per photo: its annotations."""
+    """Per class the models learn: bends, S-shapes and sizes of the train annotations; per photo: its annotations."""
     stats = defaultdict(lambda: {"bend": [], "s": [], "size": []})
     per_image = defaultdict(list)
     for ann in coco["annotations"]:
@@ -89,10 +91,15 @@ def train_statistics(coco, train_ids):
         kpts = np.array(ann["keypoints"], dtype=np.float64).reshape(cfg.KEYPOINTS, 3)[:, :2]
         bend, s_shape = total_bend(kpts)
         x, y, w, h = ann["bbox"]
-        stats[ann["category_id"]]["bend"].append(bend)
-        stats[ann["category_id"]]["s"].append(s_shape)
-        stats[ann["category_id"]]["size"].append(np.sqrt(w * h))
+        cls = training_class(ann["category_id"])
+        stats[cls]["bend"].append(bend)
+        stats[cls]["s"].append(s_shape)
+        stats[cls]["size"].append(np.sqrt(w * h))
     return stats, per_image
+
+
+def training_class(category_id):
+    return cfg.training_class(cfg.ANNOTATION_CLASSES[category_id])
 
 
 def iou(box, boxes):
@@ -260,7 +267,8 @@ def next_class(counts, targets, rng, allowed=None):
     best = max(deficit.values())
     if best <= 0:
         return None
-    return int(rng.choice([c for c, d in deficit.items() if d >= best - 1e-9]))
+    tied = [c for c, d in deficit.items() if d >= best - 1e-9]
+    return tied[rng.integers(len(tied))]
 
 
 def contrast(piece, scene, x, y):
@@ -310,7 +318,7 @@ def compose_scene(base, base_anns, synthetic, skins, skin_images, stats, counts,
     labels = [dict(category_id=a["category_id"], bbox=list(a["bbox"]), keypoints=list(a["keypoints"]),
                    source="photo") for a in base_anns]
     for label in labels:
-        counts[label["category_id"]] += 1
+        counts[training_class(label["category_id"])] += 1
     boxes = [[x, y, x + w, y + h] for x, y, w, h in (label["bbox"] for label in labels)]
     bg = np.array(background_colour(base))
     # skins that may be pasted here, per class: on a synthetic background any but the overexposed ones (a white blob
@@ -318,11 +326,14 @@ def compose_scene(base, base_anns, synthetic, skins, skin_images, stats, counts,
     # similar background
     usable = defaultdict(list)
     for key, skin in skins.items():
+        cls = training_class(skin["category_id"])
+        if cfg.ANNOTATION_CLASSES[skin["category_id"]] in cfg.EXCLUDED_FROM_TRAINING or cls not in stats:
+            continue
         if synthetic:
             if skin["clipped"] <= args.max_clipped:
-                usable[skin["category_id"]].append(key)
+                usable[cls].append(key)
         elif np.linalg.norm(np.array(skin["background"]) - bg) < args.max_bg_distance:
-            usable[skin["category_id"]].append(key)
+            usable[cls].append(key)
     if not usable:
         return scene, labels
     tint = scene_tint(scene, rng)
@@ -350,7 +361,7 @@ def compose_scene(base, base_anns, synthetic, skins, skin_images, stats, counts,
         boxes.append(placed.tolist())
         x0, y0, x1, y1 = placed.tolist()
         keypoints = np.column_stack([kpts + [x, y], np.full(cfg.KEYPOINTS, 2)])
-        labels.append(dict(category_id=cls, bbox=[x0, y0, x1 - x0, y1 - y0],
+        labels.append(dict(category_id=skins[key]["category_id"], bbox=[x0, y0, x1 - x0, y1 - y0],
                            keypoints=[round(float(v), 2) for v in keypoints.ravel()], source=f"skin {key}"))
         counts[cls] += 1
         n_new -= 1
@@ -463,8 +474,9 @@ def generate_chunk(indices):
     out = Path(args.out_dir)
     image_ids = list(images)
     others = sorted((Path(args.other_dir) / "images").rglob("*.jpg")) if args.other_background > 0 else []
-    # photos with many black tardigrades less often: they would raise the share of the most common class
-    weights = np.array([1 / (1 + sum(a["category_id"] == 1 for a in per_image[i])) for i in image_ids])
+    # photos with many Eutardigrada less often: they would raise the share of the most common class
+    weights = np.array([1 / (1 + sum(training_class(a["category_id"]) == "eutar" for a in per_image[i]))
+                        for i in image_ids])
     weights /= weights.sum()
     counts = Counter({c: 0 for c in args.class_targets})
     scenes = []
@@ -484,13 +496,13 @@ def generate_chunk(indices):
         scene, labels = compose_scene(base, base_anns, synthetic, skins, skin_image, stats, counts, rng, args)
         if not synthetic and not args.no_colour_aug:
             scene = augment_scene_colours(scene, rng)
-        before = Counter(label["category_id"] for label in labels)
+        before = Counter(training_class(label["category_id"]) for label in labels)
         factor = 1.0
         if rng.random() < args.zoom:
             scene, labels, factor = zoom(scene, labels, rng)
         # one colour transform per scene: the strong one of the real backgrounds or the camera's, not both
         scene, labels, profile = simulate(scene, labels, rng, colour=synthetic and not args.no_colour_aug)
-        counts.subtract(before - Counter(label["category_id"] for label in labels))  # cut by the edge, not visible
+        counts.subtract(before - Counter(training_class(label["category_id"]) for label in labels))  # cut by the edge, not visible
         name = f"synthetic_{n:05d}.jpg"
         cv2.imwrite(str(out / "images" / name), scene, [cv2.IMWRITE_JPEG_QUALITY, 95])
         if args.preview:
@@ -507,7 +519,8 @@ def main(args):
     stats, per_image = train_statistics(coco, set(images))
     skins = json.loads((Path(args.skins) / "skins.json").read_text())
     add_clipped_share(skins, Path(args.skins))
-    print(f"{len(skins)} skins {dict(Counter(s['category_id'] for s in skins.values()))}, {len(images)} base photos")
+    print(f"{len(skins)} skins {dict(Counter(cfg.ANNOTATION_CLASSES[s['category_id']] for s in skins.values()))}, "
+          f"from {dict(Counter(s.get('dataset', 'dataset_270') for s in skins.values()))}, {len(images)} base photos")
     DATA.update(args=args, images=images, per_image=per_image, stats=dict(stats), skins=skins)
     out = Path(args.out_dir)
     (out / "images").mkdir(parents=True, exist_ok=True)
@@ -525,7 +538,9 @@ def main(args):
             for done in pool.imap_unordered(generate_chunk, chunks):
                 scenes += done
                 print(f"{len(scenes)} / {args.n} scenes", flush=True)
-    result = {"images": [], "annotations": [], "categories": coco["categories"]}
+    result = {"images": [], "annotations": [],
+              "categories": [{"id": i, "name": name, "supercategory": "tardigrade"}
+                             for i, name in enumerate(cfg.ANNOTATION_CLASSES) if i > 0]}
     for scene in sorted(scenes, key=lambda s: s["n"]):
         image_id = scene["n"] + 1
         result["images"].append(dict(id=image_id, file_name=scene["file_name"], width=scene["width"],
@@ -538,11 +553,11 @@ def main(args):
                                               iscrowd=False, keypoints=label["keypoints"],
                                               num_keypoints=cfg.KEYPOINTS, source=label["source"]))
     (out / "annotations.json").write_text(json.dumps(result))
-    names = {c["id"]: c["name"] for c in coco["categories"]}
-    final = Counter(a["category_id"] for a in result["annotations"])
+    final = Counter(training_class(a["category_id"]) for a in result["annotations"])
     total = sum(final.values())
     print(f"{args.n} scenes in {out}")
-    print("objects:", {names[c]: f"{v} ({v / total:.0%})" for c, v in sorted(final.items())})
+    print("objects:", {c: f"{v} ({v / total:.0%})" for c, v in sorted(final.items())},
+          dict(Counter(cfg.ANNOTATION_CLASSES[a["category_id"]] for a in result["annotations"])))
     print("microscopes:", dict(Counter(i["microscope"] for i in result["images"])))
 
 
@@ -561,7 +576,7 @@ if __name__ == "__main__":
     parser.add_argument("--max_bg_distance", type=float, default=12.0,
                         help="Lab distance of the backgrounds (real backgrounds only)")
     parser.add_argument("--class_targets", type=json.loads, default=CLASS_TARGETS,
-                        help='share of each class over all objects, e.g. \'{"2": 0.6, "3": 0.3, "1": 0.1}\'')
+                        help='share of each class the models learn over all objects, e.g. \'{"heter": 0.6, "eutar": 0.4}\'')
     parser.add_argument("--max_clipped", type=float, default=1.0,
                         help="skins with a larger share of overexposed pixels only on real backgrounds (default 1: "
                              "no limit, overexposed tardigrades occur in the photos too; e.g. 0.3 to limit them)")
@@ -574,5 +589,5 @@ if __name__ == "__main__":
     parser.add_argument("--workers", type=int, default=max(1, (os.cpu_count() or 2) - 2),
                         help="parallel processes (default: all cores but 2)")
     arguments = parser.parse_args()
-    arguments.class_targets = {int(k): float(v) for k, v in arguments.class_targets.items()}
+    arguments.class_targets = {str(k): float(v) for k, v in arguments.class_targets.items()}
     main(arguments)
