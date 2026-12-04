@@ -57,10 +57,11 @@ class TopDownKeypointDetector:
             torch.cuda.empty_cache()
 
     def detect(self, img, conf=None):
+        from keypoints_detector.yolo.predict import annotation_labels
         result = self.load_roi_model()(img, conf=self.conf if conf is None else conf,
                                        max_det=cfg.DETECTIONS_PER_IMG, verbose=False)[0]
         return {"boxes": result.boxes.xyxy.cpu().numpy(),
-                "labels": result.boxes.cls.cpu().numpy().astype(int) + 1,  # YOLO doesn't have a background class
+                "labels": annotation_labels(result),  # indices of cfg.ANNOTATION_CLASSES
                 "scores": result.boxes.conf.cpu().numpy()}
 
     # stage 2: keypoints
@@ -147,7 +148,7 @@ def draw(img, predicted):
     for i, (label, box, points) in enumerate(zip(predicted["labels"], predicted["boxes"], predicted["keypoints"])):
         x1, y1, x2, y2 = box.astype(int)
         img = cv2.rectangle(img, (x1, y1), (x2, y2), (0, 0, 255), 2)
-        img = cv2.putText(img, f"{cfg.INSTANCE_CATEGORY_NAMES[label]}{i}", (x1, y1), cv2.FONT_HERSHEY_SIMPLEX,
+        img = cv2.putText(img, f"{cfg.ANNOTATION_CLASSES[label]}{i}", (x1, y1), cv2.FONT_HERSHEY_SIMPLEX,
                           fontScale=0.7, color=(255, 0, 0), thickness=2)
         for j, (x, y) in enumerate(points):
             color = (0, 255, 0) if j in (0, cfg.KEYPOINTS - 3) else (255, 0, 255)

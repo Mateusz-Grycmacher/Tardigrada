@@ -43,6 +43,10 @@ def test(model, dataloader_test, device=cfg.DEVICE, tile_detector=False, class_m
                 img_sizes.append(tuple(img.shape[-2:]))
                 predicted_dict = prepare_annotation_dict(predicted)
                 predicted_dict["scores"] = predicted["scores"].cpu().detach()
+                # the classes of the weights (also the old 3-class ones) -> eutar / heter, as the targets
+                class_names = getattr(model, "class_names", cfg.INSTANCE_CATEGORY_NAMES)
+                predicted_dict["labels"] = torch.as_tensor(cfg.to_training_labels(predicted_dict["labels"].numpy(),
+                                                                                  class_names))
                 predictions.append(predicted_dict)
                 targets.append(prepare_annotation_dict(target))
 

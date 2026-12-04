@@ -68,6 +68,16 @@
      </item>
      <item>
       <property name="text">
+       <string>Eutardigrada</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>Heterotardigrada</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
        <string>Scale</string>
       </property>
      </item>

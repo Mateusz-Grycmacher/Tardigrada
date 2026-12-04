@@ -11,7 +11,7 @@ from synthetic_tardigrades import prediction, target, tardigrade
 def photo():
     """Three tardigrades: large, medium, small (sqrt of the box area ~211, ~100, ~50 px)."""
     return target([tardigrade(300, 300, 300, 120), tardigrade(700, 300, 90, 25, 0.5), tardigrade(500, 700, 40, 12, 1.0)],
-                  labels=[1, 3, 2])
+                  labels=[1, 1, 2])  # eutar, eutar, heter
 
 
 def test_perfect_predictions(photo):
@@ -35,9 +35,9 @@ def test_missed_object_and_score_threshold(photo):
 
 def test_wrong_class(photo):
     p = prediction(photo)
-    p["labels"][0] = 3
+    p["labels"][0] = 2
     r = evaluate([p], [photo], score_thresh=0.5)
-    assert r["cls_accuracy"] == pytest.approx(2 / 3) and r["cls_confusion"][0][2] == 1
+    assert r["cls_accuracy"] == pytest.approx(2 / 3) and r["cls_confusion"][0][1] == 1
 
 
 def test_reversed_axis_is_harmless(photo):

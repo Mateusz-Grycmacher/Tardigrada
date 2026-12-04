@@ -29,7 +29,7 @@ def evaluate_split(split="val", model_path=cfg.YOLO_MODEL_PATH):
     predictions = []
     for name in names:
         out = predict(model, cv2.imread(str(Path(cfg.IMAGES_PATH) / name)), conf=0.001)  # the whole PR curve for AP
-        predictions.append({"boxes": out["bboxes"], "labels": out["labels"].astype(int), "scores": out["scores"],
+        predictions.append({"boxes": out["bboxes"], "labels": cfg.to_training_labels(out["labels"]), "scores": out["scores"],
                             "keypoints": out["keypoints"].reshape(-1, cfg.KEYPOINTS, 2)})
     return evaluate(predictions, coco_targets(names), score_thresh=cfg.YOLO_CONF_THRESH)
 

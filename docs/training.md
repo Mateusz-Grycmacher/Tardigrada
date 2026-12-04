@@ -31,7 +31,8 @@ Paths are set in `src/keypoints_detector/config.py`. `python src/check_annotatio
 ## A new keypoint model on your own photos
 The models of the app are trained on `dataset_270` with the commands of the sections below. To use other photos:
 
-1. Annotate them in the COCO keypoints format, with the same categories (1 `eutar_bla`, 2 `heter_ech`, 3 `eutar_tra`) and 7 keypoints: 5 along the body axis (one end to the other), then the right and the left width point, behind the third pair of legs. Put them in a folder as `datasets/dataset_270`: `images/` and one `.json` file.
+1. Annotate them in the COCO keypoints format, with the category ids of `ANNOTATION_CLASSES` in `config.py` (1 `eutar_bla`, 2 `heter_ech`, 3 `eutar_tra`, 4 `heter_aquatic`, 5 `heter_other`, 6 `eutar`, 7 `heter`) and 7 keypoints: 5 along the body axis (one end to the other), then the right and the left width point, behind the third pair of legs. Put them in a folder as `datasets/dataset_270`: `images/` and one `.json` file.
+   The models learn only 2 classes, *Eutardigrada* (`eutar`) and *Heterotardigrada* (`heter`): the suffix of the annotation class is cut when the training data is prepared (`config.training_class`), so the finer classes can be annotated, but do not change the training. The photos with `heter_aquatic` or `heter_other` (`EXCLUDED_FROM_TRAINING`) are left out of train, and the evaluation (`metrics.py`) counts them by the prefix. The released weights were trained before on 3 classes (`eutar_bla`, `heter_ech`, `eutar_tra`); the app still loads them and keeps their classes.
 2. Set `ANNOTATION_FILE_PATH` and `IMAGES_PATH` in `src/keypoints_detector/config.py`, and check the annotations with `python src/check_annotation.py`.
 3. Make a new split (it overwrites `splits/{train,val,test}.txt`) and the YOLO labels, from the repository root:
    ```bash
@@ -46,7 +47,7 @@ The model starts from the torchvision COCO person keypoints weights (frozen Batc
 
 - images resized to `MIN_SIZE = 1024` (shorter side), anchors 16–256 px on P2–P6 with aspect ratios 0.33–3 (the objects are 23–121 px after resizing for 90 % of them); the RPN classification and regression layers are new because of the 5 anchors per location;
 - `BATCH_SIZE = 1` (the most that fits a 6 GB GPU), learning rate `LR_PER_IMAGE * BATCH_SIZE` (torchvision: 0.02 per 16 images), warm-up, steps at `MILESTONES`, 50 epochs;
-- the photos with the rare class (heter_ech) are drawn about 2× (`REPEAT_THRESH`, the same for YOLO);
+- the photos with the rare class (heter) are drawn about 2× (`REPEAT_THRESH`, the same for YOLO);
 - in the app the photo is also processed in overlapping tiles, so small tardigrades are not lost.
 
 The best checkpoint has the highest keypoint AP on val (epoch 47 of 50: keypoint AP 0.543, AP50 0.717, box mAP50 0.982). Training takes about 1.3 h (about 90 s per epoch).

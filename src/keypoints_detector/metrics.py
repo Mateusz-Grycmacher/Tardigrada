@@ -4,7 +4,8 @@ wrong separately: detection (class-agnostic), classification of the detected obj
 does (morphometry.py), and the number of objects per image; for all objects and per object size and crowding.
 
 predictions / targets: one dict per image with "boxes" (N, 4) xyxy, "labels" (N,) as in
-cfg.INSTANCE_CATEGORY_NAMES (0 is the background), "keypoints" (N, K, >=2) and, for predictions, "scores" (N,).
+cfg.INSTANCE_CATEGORY_NAMES (the classes the models learn, eutar / heter; 0 is the background; the labels of the app
+and of the annotations are converted with cfg.to_training_labels), "keypoints" (N, K, >=2) and, for predictions, "scores" (N,).
 Torch tensors or numpy arrays. All results are flat scalars or lists, so they can go to TensorBoard."""
 import contextlib
 import io
@@ -52,7 +53,7 @@ def coco_targets(image_names, annotation_file=cfg.ANNOTATION_FILE_PATH):
         anns = annotations[ids[name]]
         boxes = np.asarray([a["bbox"] for a in anns], dtype=np.float64).reshape(-1, 4)
         boxes[:, 2:] += boxes[:, :2]
-        targets.append({"boxes": boxes, "labels": np.asarray([a["category_id"] for a in anns], dtype=int),
+        targets.append({"boxes": boxes, "labels": cfg.to_training_labels([a["category_id"] for a in anns]).astype(int),
                         "keypoints": np.asarray([a["keypoints"] for a in anns], dtype=np.float64)
                         .reshape(len(anns), cfg.KEYPOINTS, 3)})
     return targets
@@ -278,7 +279,7 @@ def evaluate(predictions, targets, score_thresh, iou_thresh=0.5, spline_method="
     for size, ap, ap50 in zip(SIZE_BINS, ap_per_size, ap50_per_size):
         results[f"det_ap_{size}"], results[f"det_ap50_{size}"] = ap, ap50
 
-    n_classes, heter = len(CLASS_NAMES), cfg.INSTANCE_CATEGORY_NAMES.index("heter_ech")
+    n_classes, heter = len(CLASS_NAMES), cfg.INSTANCE_CATEGORY_NAMES.index("heter")
     per_object = defaultdict(list)
     false_size, false_crowd = [], []
     counts = {"pred": [], "true": []}  # per photo: (classes, groups + all)

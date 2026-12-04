@@ -56,6 +56,8 @@ class UI(CorrectionTool):
             'Eutardigrada translucent': 'eutar_tra',
             'Heterotardigrada aquatic': 'heter_aquatic',
             'Heterotardigrada other': 'heter_other',
+            'Eutardigrada': 'eutar',  # the classes of the models trained on 2 classes
+            'Heterotardigrada': 'heter',
             'Scale': 'scale'
         })
         self.models_names = {

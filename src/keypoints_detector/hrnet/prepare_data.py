@@ -1,5 +1,6 @@
 """COCO keypoint annotations for MMPose from the dataset json and the shared split (splits/{train,val,test}.txt):
-one pose category "tardigrade", the class of each object kept in "tardigrade_class" for metrics.py."""
+one pose category "tardigrade", the class of each object kept in "tardigrade_class" for metrics.py. The objects of the
+classes left out of the training (cfg.EXCLUDED_FROM_TRAINING) are not in train."""
 import json
 from pathlib import Path
 
@@ -28,7 +29,8 @@ def prepare_data(annotation_file=cfg.ANNOTATION_FILE_PATH, splits_dir=cfg.SPLITS
         images = [{key: img[key] for key in ("id", "file_name", "width", "height")}
                   for img in coco["images"] if img["file_name"] in names]
         ids = {img["id"] for img in images}
-        annotations = [pose_annotation(ann) for ann in coco["annotations"] if ann["image_id"] in ids]
+        annotations = [pose_annotation(ann) for ann in coco["annotations"] if ann["image_id"] in ids and not
+                       (split == "train" and cfg.ANNOTATION_CLASSES[ann["category_id"]] in cfg.EXCLUDED_FROM_TRAINING)]
         paths[split] = out_dir / f"{split}.json"
         paths[split].write_text(json.dumps({"images": images, "annotations": annotations, "categories": [CATEGORY]}))
         print(f"{split}: {len(images)} images, {len(annotations)} objects -> {paths[split]}")

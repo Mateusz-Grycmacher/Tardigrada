@@ -11,7 +11,7 @@ from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 
 import keypoints_detector.config as cfg
 from keypoints_detector.kpt_rcnn.utils import tensor2rgb, random_bbox_crop_roi
-from keypoints_detector.split_dataset import repeat_factors
+from keypoints_detector.split_dataset import excluded_images, repeat_factors
 
 seed = 123
 random.seed(123)
@@ -53,7 +53,7 @@ class KeypointsDataset(Dataset):
 
             bboxes.append([x_min, y_min, x_max, y_max])
             keypoints.append(np.asarray(coco_elem['keypoints']).reshape((self.points_num, 3))[:, :2])
-            labels.append(coco_elem["category_id"])
+            labels.append(int(cfg.to_training_labels(coco_elem["category_id"])))  # eutar / heter
             areas.append(coco_elem['area'])
             iscrowd.append(coco_elem["iscrowd"])
 
@@ -159,9 +159,9 @@ def seed_worker(worker_id):
     random.seed(worker_seed)
 
 
-def read_split(dataset, split_file):
-    """Indices of the images listed in a split file."""
-    names = set(Path(split_file).read_text().splitlines())
+def read_split(dataset, split_file, exclude=()):
+    """Indices of the images listed in a split file, without the exclude names."""
+    names = set(Path(split_file).read_text().splitlines()) - set(exclude)
     return [i for i, img_id in enumerate(dataset.ids) if dataset.coco.imgs[img_id]["file_name"] in names]
 
 
@@ -182,7 +182,8 @@ def create_dataloaders(
     dataset = KeypointsDataset(images_dir=images_dir, annotation_file=annotation_file)
     generator = torch.Generator().manual_seed(seed)
     dataset_train, dataset_val, dataset_test = [
-        torch.utils.data.Subset(dataset, read_split(dataset, Path(splits_dir) / f"{name}.txt"))
+        torch.utils.data.Subset(dataset, read_split(dataset, Path(splits_dir) / f"{name}.txt",
+                                                    excluded_images(annotation_file) if name == "train" else ()))
         for name in ("train", "val", "test")
     ]
 

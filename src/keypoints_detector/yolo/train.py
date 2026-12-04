@@ -1,14 +1,13 @@
 from argparse import ArgumentParser
-import shutil
 import tempfile
 from pathlib import Path
 
 import yaml
 from ultralytics import YOLO
-from ultralytics.data.converter import convert_coco
 
 import keypoints_detector.config as cfg
-from keypoints_detector.split_dataset import repeat_factors
+from keypoints_detector.split_dataset import excluded_images, repeat_factors
+from keypoints_detector.yolo.labels import NAMES, write_labels
 from synthetic.training import yolo_images
 
 YOLO_DIR = Path(__file__).resolve().parent
@@ -16,25 +15,25 @@ DATASETS_DIR = Path(cfg.IMAGES_PATH).parents[1]
 
 
 def convert_labels():
-    """COCO json -> YOLO txt labels in dataset_270/labels."""
-    labels_dir = Path(cfg.ANNOTATION_FILE_PATH).parent
-    tmp_dir = Path(tempfile.mkdtemp())
-    convert_coco(labels_dir=str(labels_dir), save_dir=str(tmp_dir / "converted"), use_keypoints=True, cls91to80=False)
-    out_dir = labels_dir / "labels"
-    out_dir.mkdir(exist_ok=True)
-    for label in (tmp_dir / "converted" / "labels").rglob("*.txt"):
-        shutil.move(str(label), out_dir / label.name)
-    shutil.rmtree(tmp_dir)
+    """COCO json -> YOLO txt labels in dataset_270/labels (next to images/, where Ultralytics looks for them),
+    with the classes the models learn (eutar / heter)."""
+    return write_labels(cfg.ANNOTATION_FILE_PATH, Path(cfg.ANNOTATION_FILE_PATH).parent / "labels")
 
 
 def dataset_yaml(synthetic=0):
     """tardi-pose.yaml with absolute paths and the shared splits/{train,val,test}.txt,
-    so it doesn't depend on the ultralytics settings; synthetic: scenes added to the train photos."""
+    so it doesn't depend on the ultralytics settings; synthetic: scenes added to the train photos. The labels are
+    written again, so they always have the classes of cfg; the photos with a class left out of the training
+    (cfg.EXCLUDED_FROM_TRAINING) are not in train."""
+    convert_labels()
     data = yaml.safe_load((YOLO_DIR / "tardi-pose.yaml").read_text())
     data["path"] = str(DATASETS_DIR)
+    data["names"] = NAMES
+    excluded = excluded_images()
     for split in ("train", "val", "test"):
         names = (Path(cfg.SPLITS_DIR) / f"{split}.txt").read_text().splitlines()
-        names = [name for name in names if (Path(cfg.IMAGES_PATH) / name).is_file()]  # mosaics may be missing
+        names = [name for name in names if (Path(cfg.IMAGES_PATH) / name).is_file()  # mosaics may be missing
+                 and not (split == "train" and name in excluded)]
         repeats = [1] * len(names)
         if split == "train" and cfg.REPEAT_THRESH > 0:
             # oversample the images with rare classes, as the WeightedRandomSampler of Keypoint R-CNN

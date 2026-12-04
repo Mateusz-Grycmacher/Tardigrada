@@ -1,6 +1,7 @@
 import sys
 from pathlib import Path
 
+import numpy as np
 import torch
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
@@ -31,15 +32,45 @@ def inference_model_path(model_path):
 
 
 KEYPOINTS = 7
-INSTANCE_CATEGORY_NAMES = ['__background__', 'eutar_bla', 'heter_ech', 'eutar_tra']
+# classes of the annotations (the numbers in the json files of the app and the category ids of the COCO files). New
+# classes go only at the end, so the old files keep their meaning. The prefix tells Eutardigrada (eutar) from
+# Heterotardigrada (heter), which have another equation; the suffix is a finer group that only a person assigns.
+ANNOTATION_CLASSES = ['__background__', 'eutar_bla', 'heter_ech', 'eutar_tra', 'heter_aquatic', 'heter_other',
+                      'eutar', 'heter']
+# classes the models learn: only the prefix, cut when the training data is prepared (training_class)
+INSTANCE_CATEGORY_NAMES = ['__background__', 'eutar', 'heter']
 CLASSES_NUMBER = len(INSTANCE_CATEGORY_NAMES)
-# classes of the annotations (the numbers in the json files of the app): those of the models, then the ones that only a
-# person assigns. The prefix tells Eutardigrada (eutar_) from Heterotardigrada (heter_), which have another equation.
-ANNOTATION_CLASSES = INSTANCE_CATEGORY_NAMES + ["heter_aquatic", "heter_other"]
+# photos with these annotations are left out of the training data (an unlabelled tardigrade would be learned as
+# background); the evaluation counts them by their prefix
+EXCLUDED_FROM_TRAINING = {'heter_aquatic', 'heter_other'}
+# the classes of the models trained before (black and translucent Eutardigrada, Echiniscus), still loaded by the app
+LEGACY_MODEL_CLASSES = ['__background__', 'eutar_bla', 'heter_ech', 'eutar_tra']
 
 
 def is_heterotardigrada(class_name):
-    return class_name.startswith("heter_")
+    return class_name.startswith("heter")
+
+
+def training_class(class_name):
+    """'eutar_bla' -> 'eutar', 'heter_ech' -> 'heter'; the background stays."""
+    return class_name if class_name == "__background__" else class_name.split("_")[0]
+
+
+def to_training_labels(labels, class_names=ANNOTATION_CLASSES):
+    """Labels (indices of class_names) -> indices of INSTANCE_CATEGORY_NAMES."""
+    lookup = np.array([INSTANCE_CATEGORY_NAMES.index(training_class(name)) for name in class_names])
+    return lookup[np.asarray(labels, dtype=int)]
+
+
+def to_annotation_labels(labels, class_names):
+    """Labels of a model (indices of its class_names) -> indices of ANNOTATION_CLASSES."""
+    lookup = np.array([ANNOTATION_CLASSES.index(name) for name in class_names])
+    return lookup[np.asarray(labels, dtype=int)]
+
+
+def model_class_names(num_classes):
+    """The class names of a Keypoint R-CNN with num_classes outputs (with the background)."""
+    return LEGACY_MODEL_CLASSES if num_classes == len(LEGACY_MODEL_CLASSES) else INSTANCE_CATEGORY_NAMES
 
 
 LOSS_WEIGHTS = {

@@ -3,8 +3,7 @@ train split; val and test stay real photos."""
 import json
 from pathlib import Path
 
-import numpy as np
-
+from keypoints_detector.yolo.labels import label_line
 from synthetic.compose import OUT_DIR
 
 
@@ -28,13 +27,7 @@ def yolo_images(n, dataset=OUT_DIR):
     labels_dir.mkdir(exist_ok=True)
     paths = []
     for image in scenes:
-        size = np.array([image["width"], image["height"]])
-        lines = []
-        for ann in annotations[image["id"]]:
-            x, y, w, h = ann["bbox"]
-            kpts = np.array(ann["keypoints"], dtype=np.float64).reshape(-1, 3) / [*size, 1]
-            values = [(x + w / 2) / size[0], (y + h / 2) / size[1], w / size[0], h / size[1], *kpts.ravel()]
-            lines.append(f"{ann['category_id'] - 1} " + " ".join(f"{v:.6g}" for v in values))
+        lines = [label_line(ann, image["width"], image["height"]) for ann in annotations[image["id"]]]
         (labels_dir / f"{Path(image['file_name']).stem}.txt").write_text("\n".join(lines) + "\n")
         paths.append(Path(dataset) / "images" / image["file_name"])
     return paths

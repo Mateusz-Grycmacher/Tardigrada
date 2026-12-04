@@ -36,7 +36,7 @@ def main(args):
         keep = detected["scores"] >= cfg.YOLO_CONF_THRESH
         kpts = np.zeros((len(keep), cfg.KEYPOINTS, 2), dtype=np.float32)
         kpts[keep], _ = detector.keypoints(image, detected["boxes"][keep])
-        predictions.append(dict(detected, keypoints=kpts))
+        predictions.append(dict(detected, keypoints=kpts, labels=cfg.to_training_labels(detected["labels"])))
     captured = {}
     original = metrics.operating_point_metrics
 
@@ -73,13 +73,14 @@ def main(args):
             if sel.sum():
                 print(f"| {key[0]} | {key[1]} | {sel.sum()} | {objects['found'][sel].mean():.3f} | "
                       f"{(objects['pred_label'][found] == objects['true_label'][found]).mean():.3f} |")
+    classes = range(1, cfg.CLASSES_NUMBER)
     for name, group in (("real (photo)", ~pasted), ("pasted", pasted)):
         found = group & objects["found"]
         true, pred = objects["true_label"][found], objects["pred_label"][found]
         print(f"\n{name}: confusion (rows true, columns predicted: {', '.join(cfg.INSTANCE_CATEGORY_NAMES[1:])})")
-        print(np.array([[int(((true == t) & (pred == p)).sum()) for p in (1, 2, 3)] for t in (1, 2, 3)]))
+        print(np.array([[int(((true == t) & (pred == p)).sum()) for p in classes] for t in classes]))
         print("recall per class:", {cfg.INSTANCE_CATEGORY_NAMES[t]: round(float(objects["found"][group & (objects[
-            "true_label"] == t)].mean()), 3) for t in (1, 2, 3)})
+            "true_label"] == t)].mean()), 3) for t in classes})
 
 
 if __name__ == "__main__":

@@ -33,7 +33,7 @@ image ──► scale detection ──► species detection + anatomical keypoin
 ```
 
 1. **Scale detection:** finds the scale bar and reads its value with OCR (EasyOCR), so measurements are in µm. By default a classifier trained on synthetic scale bars chooses the bar; the older method (`cv2.findContours` [3] and a custom contour selector) can be selected in the app.
-2. **Detection and keypoints:** a deep learning model detects each tardigrade, classifies it into one of 3 classes (black and translucent *Eutardigrada*, and *Heterotardigrada* of the genus *Echiniscus*), and localises **7 anatomical keypoints**: 5 along the body axis and the 2 ends of the width behind the third pair of legs. Three approaches can be chosen in the app:
+2. **Detection and keypoints:** a deep learning model detects each tardigrade, classifies it as *Eutardigrada* or *Heterotardigrada* (the released weights: 3 classes, black and translucent *Eutardigrada*, and *Echiniscus*; new models learn the 2 classes, which set the biomass equation), and localises **7 anatomical keypoints**: 5 along the body axis and the 2 ends of the width behind the third pair of legs. Three approaches can be chosen in the app:
 
    | approach | how it works | initial weights |
    |---|---|---|

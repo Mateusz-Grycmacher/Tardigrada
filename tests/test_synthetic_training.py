@@ -21,7 +21,8 @@ def test_yolo_labels(dataset):
     paths = yolo_images(2, dataset)
     assert [p.name for p in paths] == ["synthetic_00001.jpg", "synthetic_00002.jpg"]
     values = np.array((dataset / "labels" / "synthetic_00002.txt").read_text().split(), dtype=float)
-    assert values[0] == 1  # category 2
+    assert values[0] == 1  # category 2 (heter_ech) -> heter
+    assert (dataset / "labels" / "synthetic_00001.txt").read_text().startswith("0 ")  # eutar_bla -> eutar
     assert values[1:5] == pytest.approx([50 / 200, 40 / 100, 60 / 200, 20 / 100])
     assert values[5:].reshape(7, 3)[:, :2] * [200, 100] == pytest.approx(np.array([[20 + 10 * k, 40] for k in range(7)]))
     assert (values[7::3] == 2).all()

@@ -8,7 +8,7 @@ def predict(model, img):
     """img: BGR (cv2.imread); the model is trained on RGB images"""
     predicted = model(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
     bboxes = predicted["boxes"].numpy()
-    labels = predicted["labels"].numpy().astype(np.uint8)
+    labels = cfg.to_annotation_labels(predicted["labels"].numpy(), model.class_names).astype(np.uint8)
     scores = predicted["scores"].numpy()
     keypoints = predicted['keypoints'].numpy()
     keypoint_scores = predicted["keypoints_scores"].numpy()
@@ -21,7 +21,7 @@ def predict(model, img):
         points = np.array(points, dtype=int)
 
         img = cv2.rectangle(img.copy(), pt1, pt2, (0, 0, 255), 2)
-        img = cv2.putText(img, f"{cfg.INSTANCE_CATEGORY_NAMES[label]}{i}",
+        img = cv2.putText(img, f"{cfg.ANNOTATION_CLASSES[label]}{i}",
                           position, cv2.FONT_HERSHEY_SIMPLEX, fontScale=0.7, color=(255, 0, 0), thickness=2)
 
         for j in (0, 4):

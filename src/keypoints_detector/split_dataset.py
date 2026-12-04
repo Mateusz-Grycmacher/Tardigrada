@@ -13,7 +13,7 @@ from pathlib import Path
 
 import keypoints_detector.config as cfg
 
-HETER_ECH_ID = cfg.INSTANCE_CATEGORY_NAMES.index("heter_ech")
+HETER_ECH_ID = cfg.ANNOTATION_CLASSES.index("heter_ech")
 
 
 def series_name(file_name):
@@ -64,21 +64,29 @@ def summary(splits, annotation_file=cfg.ANNOTATION_FILE_PATH):
     names = {img["id"]: img["file_name"] for img in coco["images"]}
     for name, imgs in splits.items():
         imgs = set(imgs)
-        classes = Counter(cfg.INSTANCE_CATEGORY_NAMES[a["category_id"]] for a in coco["annotations"]
+        classes = Counter(cfg.ANNOTATION_CLASSES[a["category_id"]] for a in coco["annotations"]
                           if names[a["image_id"]] in imgs)
         print(f"{name}: {len(imgs)} images, {dict(sorted(classes.items()))}")
+
+
+def excluded_images(annotation_file=cfg.ANNOTATION_FILE_PATH):
+    """File names of the photos with a class left out of the training (cfg.EXCLUDED_FROM_TRAINING)."""
+    coco = json.loads(Path(annotation_file).read_text())
+    names = {img["id"]: img["file_name"] for img in coco["images"]}
+    return {names[ann["image_id"]] for ann in coco["annotations"]
+            if cfg.ANNOTATION_CLASSES[ann["category_id"]] in cfg.EXCLUDED_FROM_TRAINING}
 
 
 def repeat_factors(image_names, annotation_file=cfg.ANNOTATION_FILE_PATH, thresh=cfg.REPEAT_THRESH):
     """Repeat factor of each image (LVIS repeat factor sampling), used by both models to oversample
     the images with rare classes: max(1, sqrt(thresh / f)) for the rarest class of the image,
-    f = fraction of the images that contain the class."""
+    f = fraction of the images that contain the class (the classes the models learn, cfg.training_class)."""
     coco = json.loads(Path(annotation_file).read_text())
     names = {img["id"]: img["file_name"] for img in coco["images"]}
     image_names = list(image_names)
     classes = defaultdict(set)
     for ann in coco["annotations"]:
-        classes[names[ann["image_id"]]].add(ann["category_id"])
+        classes[names[ann["image_id"]]].add(cfg.training_class(cfg.ANNOTATION_CLASSES[ann["category_id"]]))
     images_with = Counter(c for name in set(image_names) for c in classes[name])
     class_factor = {c: max(1.0, (thresh / (n / len(set(image_names)))) ** 0.5) if thresh > 0 else 1.0
                     for c, n in images_with.items()}
