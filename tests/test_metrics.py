@@ -4,7 +4,7 @@ import pytest
 from keypoints_detector.metrics import (REVERSED, axis_order, axis_position, box_ap, box_size, evaluate, match,
                                         max_iou, report)
 from keypoints_detector.morphometry import spline_points
-from synthetic import prediction, target, tardigrade
+from synthetic_tardigrades import prediction, target, tardigrade
 
 
 @pytest.fixture

@@ -33,6 +33,15 @@ def inference_model_path(model_path):
 KEYPOINTS = 7
 INSTANCE_CATEGORY_NAMES = ['__background__', 'eutar_bla', 'heter_ech', 'eutar_tra']
 CLASSES_NUMBER = len(INSTANCE_CATEGORY_NAMES)
+# classes of the annotations (the numbers in the json files of the app): those of the models, then the ones that only a
+# person assigns. The prefix tells Eutardigrada (eutar_) from Heterotardigrada (heter_), which have another equation.
+ANNOTATION_CLASSES = INSTANCE_CATEGORY_NAMES + ["heter_aquatic", "heter_other"]
+
+
+def is_heterotardigrada(class_name):
+    return class_name.startswith("heter_")
+
+
 LOSS_WEIGHTS = {
     "loss_classifier": 1.0,
     "loss_box_reg": 1.0,

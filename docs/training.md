@@ -87,7 +87,8 @@ python hrnet/test.py --split test --boxes roi -m <work_dir>/hrnet_best.onnx
 
 - The app uses its YOLO26m-pose model as the detector (`ROI_MODEL_PATH`) and loads the keypoint model from `hrnet/checkpoints/hrnet_best.pth` (with its config `hrnet_best.py`) or `hrnet_best.onnx` (`HRNET_MODEL_PATH` in `config.py`); copy them there. Without a GPU or without MMPose the ONNX export is used. In the app the boxes of all photos are found first, then the detector leaves the GPU memory for the keypoint model.
 - Configs (`hrnet/configs`): HRNet-W32 or W48 initialised with the AP-10K animal keypoint weights (MMPose has no insect weights for HRNet), UDP heatmaps with DARK decoding, flip test, rotation ±180° (any orientation under the microscope), box shift and scale (robustness to the detector boxes), the width points with weight 2 in the loss (the biomass grows with the square of the width). The keypoints and their flip pairs are in `hrnet/tardigrade.py`, the annotations are made by `hrnet/prepare_data.py` from the shared split.
-- `hrnet/topdown.py` crops the boxes and decodes the heatmaps without MMPose; it gives the same keypoints as MMPose, except that the axis keypoint pairs (1–5, 2–4) are separated when both chose the same end of the body (a model unsure which end is the head puts a peak at both ends).
+- `hrnet/topdown.py` crops the boxes and decodes the heatmaps without MMPose. Plain decoding (`structured=False`) gives the same keypoints as MMPose, except that the axis keypoint pairs (1–5, 2–4) are separated when both chose the same end of the body (a model unsure which end is the head puts a peak at both ends).
+- The app uses **structured decoding** (`TopDownKeypointDetector(structured=True)`, the default): the peaks are looked for within the box, up to 3 per keypoint, and the skeleton with the highest sum of log heatmap values minus 0.5 × a geometry cost is chosen. The cost (`topdown.geometry_cost`, values fitted on the train split by `hrnet/keypoint_prior.py`) penalises the proportions of the body axis, sharp turns of it, width / length, width points away from point 4, both width points on one side of the axis and point 6 on the side opposite to the annotations; the width points are chosen from the peaks of both width heatmaps. A skeleton whose cost exceeds that of 99.9 % of the annotations gets `"suspect": true` in the json of the app. On the true boxes it changes little on val (biomass error median 10.2 → 10.4 %, mean 16.4 → 16.1 %, mixed axes 2.9 → 0.8 %), and helps on other microscopes: 135 annotated internet photos of Heterotardigrada (median 13.9 → 11.7 %, mixed axes 5.8 → 2.2 %) and the internet mosaics (median 21.6 → 20.1 %, mixed axes 10.8 → 3.7 %). It cannot tell the head from the tail: a reversed skeleton is as plausible (more axes are read from the other end, which does not change the length). The test split was not evaluated with it; the results of the README use plain decoding.
 - HRNet-W32: 210 epochs take about 4 h; the keypoint AP on val (MMPose, true boxes) reached 0.642 at epoch 130 and stayed there, so fewer epochs would do.
 
 ## Scale bar classifier
@@ -130,6 +131,23 @@ python scale_detector/eval_synthetic.py --classifier          # recall and false
 - `eval_synthetic.py` is on the images the final model was trained on, so it is not an independent test. For one, look at real photos: `python scale_detector/scan_images.py --classifier OUT_DIR PHOTO_DIR` saves a CSV and contact sheets of the found bars.
 - The fonts of the drawn values are those of the system (Linux paths in `FONTS` of `scale_bars.py`), so the images differ a little between computers with the same `--seed`.
 - The value next to the bar is read with EasyOCR, which is not trained here.
+
+## Synthetic scenes
+`synthetic/compose.py` makes training scenes from the tardigrades of the **train split**: cut out with SAM 2.1 (`synthetic/skins.py`, about 10 min), re-posed along a new body axis with their keypoints (`synthetic/repose.py`) and pasted on procedural backgrounds with debris, algae cells and filaments (55 %), on photos of other organisms of the same samples (30 %: rotifers, nematodes, ciliates, testate amoebae, desmids, cyanobacteria, euglenids, gastrotrichs, ostracods; openly licensed iNaturalist photos, `keypoints_detector/open_dataset/download_other.py`, look-alikes the models must not detect) or on real train photos (15 %), then seen through a simulated microscope (`synthetic/optics.py`). A quarter of the scenes is seen closer (one tardigrade and its neighbours enlarged 1.5–4×, a higher magnification). The classes are balanced towards *Echiniscus* (60 %, translucent 30 %, black 10 %). Tardigrades with a keypoint outside the frame get no label. It is not part of the app, the installer or the Docker image.
+
+```bash
+cd /tarmass/src
+python -m synthetic.skins                                    # datasets/synthetic_skins (SAM weights: synthetic/weights/sam2.1_b.pt)
+python -m synthetic.skins --classes 2 3 --min_size 60        # more of the rare classes
+python -m keypoints_detector.open_dataset.download_other     # datasets/open_web_other: photos of other organisms
+python -m synthetic.compose -n 20 --preview -o /tmp/scenes   # a few scenes to check first
+python -m synthetic.compose -n 2000 --seed 100               # datasets/synthetic_v2 (1.6 GB, about 15 min on 14 processes)
+python -m synthetic.check_realism -n 50                      # the model of the app on the scenes
+python keypoints_detector/yolo/train.py --synthetic 190      # the first 190 scenes added to the train photos
+python keypoints_detector/hrnet/train.py --synthetic 300
+```
+
+`--synthetic` adds scenes to the train photos only (val and test stay real) and trains in its own folder (`yolo/runs/train_synthetic`, `hrnet/work_dirs/<config>_synthetic`). An epoch gets longer by the added scenes, so compare the models at the same number of iterations.
 
 ## Evaluation metrics
 `kpt_rcnn/test.py`, `yolo/test.py` and `hrnet/test.py` (`--split test`, `-m` for an `.onnx` export) report, besides the box and keypoint AP, the same metrics for both models (`src/keypoints_detector/metrics.py`), at the score threshold of the app (`BOX_SCORE_THRESH`, `YOLO_CONF_THRESH`):
@@ -203,7 +221,7 @@ python kpt_rcnn/benchmark_onnx.py --threads 4        # the same for Keypoint R-C
 python -m pytest tests          # from the repository root, in the training environment
 ```
 
-The unit tests use synthetic tardigrades with known geometry (`tests/synthetic.py`): the evaluation metrics, the top-down crops and heatmap decoding of HRNet, the length / width / biomass calculation (including the axis order fix), the scale text parsing, the split and the oversampling of the rare class, the Keypoint R-CNN utilities and model, the ONNX sessions and the YOLO dataset lists. Tests that need something more are skipped without it: the dataset (split, YOLO lists), EasyOCR (the whole scale reading on 3 photos) and PyQt5 with QtWebEngine (the application window, offscreen).
+The unit tests use synthetic tardigrades with known geometry (`tests/synthetic_tardigrades.py`): the evaluation metrics, the top-down crops and heatmap decoding of HRNet, the length / width / biomass calculation (including the axis order fix), the scale text parsing, the split and the oversampling of the rare class, the Keypoint R-CNN utilities and model, the ONNX sessions, the YOLO dataset lists and the labels of the synthetic scenes. Tests that need something more are skipped without it: the dataset (split, YOLO lists), EasyOCR (the whole scale reading on 3 photos) and PyQt5 with QtWebEngine (the application window, offscreen).
 
 ## Hyperparameter search
 Ray Tune search over training parameters (`--search_mode training`) or inference thresholds (`--search_mode inference`):

@@ -20,7 +20,7 @@ def predicted(label):
             "labels": np.array([label])}
 
 
-@pytest.mark.parametrize("label, heter", [(1, False), (2, True), (3, False)])
+@pytest.mark.parametrize("label, heter", [(1, False), (2, True), (3, False), (4, True), (5, True)])
 def test_calculate_mass(label, heter):
     df, _ = eb.calculate_mass(predicted(label), SCALE, "x.jpg")
     assert df["length"].iloc[0] == pytest.approx(100) and df["width"].iloc[0] == pytest.approx(20)

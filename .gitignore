@@ -30,3 +30,4 @@ src/keypoints_detector/yolo/runs/
 !src/gui/icons.zip
 src/keypoints_detector/hrnet/work_dirs/
 src/keypoints_detector/hrnet/checkpoints/
+results/
