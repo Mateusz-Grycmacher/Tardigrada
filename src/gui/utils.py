@@ -1,6 +1,6 @@
 from PyQt5 import uic
-from PyQt5.QtCore import QLocale, QThread, pyqtSignal
-from PyQt5.QtWidgets import QDialog, QDoubleSpinBox, QGraphicsWidget
+from PyQt5.QtCore import QLocale, Qt, QThread, pyqtSignal
+from PyQt5.QtWidgets import QDialog, QDoubleSpinBox, QGraphicsTextItem, QGraphicsWidget
 
 
 class MsgWorker(QThread):
@@ -41,6 +41,17 @@ class InstanceWindow(QDialog):
     def __init__(self, file_dir):
         super(InstanceWindow, self).__init__()
         uic.loadUi(file_dir, self)
+
+
+class LabelItem(QGraphicsTextItem):
+    """White text on the colour of the class (the default text colour), readable on light and dark photos"""
+    def paint(self, painter, option, widget=None):
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(self.defaultTextColor())
+        painter.drawRoundedRect(self.boundingRect(), 3, 3)
+        painter.setPen(Qt.white)
+        painter.setFont(self.font())
+        painter.drawText(self.boundingRect(), Qt.AlignCenter, self.toPlainText())
 
 
 class TardigradeItem(QGraphicsWidget):

@@ -64,11 +64,11 @@ def calculate_mass(predicted, scale, img_path, curve_fit_algorithm="quadratic", 
         length_pts = fit_spline(bbox, points, cfg.KEYPOINTS, queue, method=curve_fit_algorithm)
         lengths_points.append(length_pts)
         length, width = calc_dimensions(length_pts, points[-2:], scale_ratio)
-        class_name = cfg.INSTANCE_CATEGORY_NAMES[predicted["labels"][i]]
+        class_name = cfg.ANNOTATION_CLASSES[predicted["labels"][i]]
 
         if np.isfinite(length) and np.isfinite(width) and width > 0:
-            # the Echiniscus species (Heterotardigrada) have a different equation
-            mass = float(biomass(length, width, class_name == "heter_ech"))  # [ug]
+            # Heterotardigrada have a different equation
+            mass = float(biomass(length, width, cfg.is_heterotardigrada(class_name)))  # [ug]
 
             info = {
                 "id": i,

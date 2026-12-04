@@ -8,7 +8,7 @@ from PyQt5.QtWidgets import (QMainWindow, QGraphicsScene, QGraphicsPixmapItem,
                              QGraphicsItem, QGraphicsItemGroup, QGraphicsEllipseItem, QGraphicsRectItem,
                              QGraphicsTextItem)
 from gui.theme import CLASS_COLOURS
-from gui.utils import TardigradeItem, InstanceWindow
+from gui.utils import InstanceWindow, LabelItem, TardigradeItem
 
 SCALE_UNITS = {"nm": 0.001, "µm": 1.0, "mm": 1000.0, "cm": 10000.0}  # in µm
 
@@ -460,7 +460,7 @@ class CorrectionTool(QMainWindow):
             elem.setBrush(brush)
             move_select_cursor(elem)
 
-        label = QGraphicsTextItem()
+        label = LabelItem() if item_type == "rect" else QGraphicsTextItem()
         label.setPlainText(label_txt)
         label.setDefaultTextColor(pen_colour)
         label.setPos(position[0], position[1])

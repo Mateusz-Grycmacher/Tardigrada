@@ -12,7 +12,8 @@ DISABLED = "#9AA7B4"
 DANGER = "#B42318"
 SUCCESS = "#15803D"
 # objects of the correction tool, by the label of the object
-CLASS_COLOURS = {"eutar_bla": "#38BDF8", "heter_ech": "#FACC15", "eutar_tra": "#F472B6", "scale": "#22C55E"}
+CLASS_COLOURS = {"eutar_bla": "#2979FF", "heter_ech": "#E6002E", "eutar_tra": "#00897B",
+                 "heter_aquatic": "#C000E0", "heter_other": "#E65100", "scale": "#4C9A2A"}
 
 
 def svg_pixmap(path, colour, size=64):

@@ -58,6 +58,16 @@
      </item>
      <item>
       <property name="text">
+       <string>Heterotardigrada aquatic</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
+       <string>Heterotardigrada other</string>
+      </property>
+     </item>
+     <item>
+      <property name="text">
        <string>Scale</string>
       </property>
      </item>

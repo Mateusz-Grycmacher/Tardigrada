@@ -66,7 +66,7 @@ def generate_images(result_df, report_path, queue, stop, args):
             img = cv2.line(img, tuple(width_points[0]), tuple(width_points[1]),
                            color=(0, 255, 255), thickness=2)
             bbox = np.array(annot["bbox"])
-            label = cfg.INSTANCE_CATEGORY_NAMES[int(annot["label"])]
+            label = cfg.ANNOTATION_CLASSES[int(annot["label"])]
             img = draw_bbox_with_label(img, bbox, label, colour=(255, 0, 0))
 
         cv2.imwrite(str(report_path / "images" / f"{img_path.stem}_results.jpg"), img)

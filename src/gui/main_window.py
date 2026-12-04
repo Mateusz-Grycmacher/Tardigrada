@@ -7,7 +7,7 @@ from queue import Queue
 from threading import Thread
 
 from PyQt5 import QtGui, uic
-from PyQt5.QtCore import QSize, QUrl, pyqtSignal
+from PyQt5.QtCore import QSize, Qt, QUrl, pyqtSignal
 from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox, QProgressBar, QTextEdit
 from gui import theme
 from gui.correction_tool import CorrectionTool
@@ -54,6 +54,8 @@ class UI(CorrectionTool):
             'Eutardigrada black': 'eutar_bla',
             'Heterotardigrada Echiniscus': 'heter_ech',
             'Eutardigrada translucent': 'eutar_tra',
+            'Heterotardigrada aquatic': 'heter_aquatic',
+            'Heterotardigrada other': 'heter_other',
             'Scale': 'scale'
         })
         self.models_names = {
@@ -117,6 +119,13 @@ class UI(CorrectionTool):
         self.tabWidget.currentChanged.connect(
             lambda: self.legend.setVisible(self.tabWidget.currentWidget() is self.correctionToolTab))
 
+    def add_logo(self):
+        """The logo at the left end of the menu bar: some desktops (GNOME) draw no window icon in the title bar"""
+        self.logo = QLabel()
+        self.logo.setPixmap(QtGui.QIcon(str(self.icon_path)).pixmap(QSize(24, 24)))
+        self.logo.setContentsMargins(8, 2, 4, 2)
+        self.menuBar().setCornerWidget(self.logo, Qt.TopLeftCorner)
+
     def set_running(self, status):
         self.stop_flag = False
         self.status_label.setText(status)
@@ -172,6 +181,7 @@ class UI(CorrectionTool):
 
     def set_variables(self):
         self.setWindowIcon(QtGui.QIcon(str(self.icon_path)))
+        self.add_logo()
         self.setMouseTracking(True)
         self.curve_algorithm_change(self.interpolationComboBox.currentText())
         self.detection_algorithm_change(self.detectionComboBox.currentText())

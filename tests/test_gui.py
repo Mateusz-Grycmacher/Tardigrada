@@ -20,7 +20,9 @@ except ImportError:  # the models (torch, ultralytics) are not needed for the wi
     sys.modules["estimate_biomass"] = types.SimpleNamespace(run_inference=lambda *args: None,
                                                             run_calc_mass=lambda *args: None)
 
-from PyQt5.QtWidgets import QApplication, QFileDialog  # noqa: E402
+from PyQt5.QtCore import Qt  # noqa: E402
+from PyQt5.QtGui import QImage, QPainter  # noqa: E402
+from PyQt5.QtWidgets import QApplication, QFileDialog, QStyleOptionGraphicsItem  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -184,3 +186,34 @@ def test_number_box_takes_a_point_and_a_comma(window):
         assert box.valueFromText(text) == 0.5
     box.setValue(500)
     assert box.text() == "500"
+
+
+def test_classes_of_the_window_are_the_annotation_classes(window):
+    w, *_ = window
+    import keypoints_detector.config as cfg
+    from gui.theme import CLASS_COLOURS
+    names = list(w.category_names.values())
+    assert names[:-1] == cfg.ANNOTATION_CLASSES[1:] and names[-1] == "scale"
+    assert all(name in CLASS_COLOURS for name in names)
+
+
+def test_class_label_is_white_on_the_colour_of_the_class(window):
+    w, *_ = window
+    from gui.theme import CLASS_COLOURS
+    from gui.utils import LabelItem
+    rect = w.create_tardigrade("heter_ech", [10, 10, 60, 60], [[20 + 5 * i, 30] for i in range(7)], 1)
+    label = rect.data(1).get_label()
+    assert isinstance(label, LabelItem)
+    image = QImage(200, 60, QImage.Format_RGB32)
+    image.fill(Qt.white)
+    painter = QPainter(image)
+    label.paint(painter, QStyleOptionGraphicsItem())
+    painter.end()
+    box = label.boundingRect()
+    assert image.pixelColor(2, int(box.height() / 2)).name() == CLASS_COLOURS["heter_ech"].lower()
+    assert any(image.pixelColor(x, int(box.height() / 2)).lightness() > 220 for x in range(int(box.width())))
+
+
+def test_logo_in_the_menu_bar(window):
+    w, *_ = window
+    assert w.menuBar().cornerWidget(Qt.TopLeftCorner) is w.logo and not w.logo.pixmap().isNull()
