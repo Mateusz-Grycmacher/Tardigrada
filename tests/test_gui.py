@@ -21,7 +21,7 @@ except ImportError:  # the models (torch, ultralytics) are not needed for the wi
                                                             run_calc_mass=lambda *args: None)
 
 from PyQt5.QtCore import Qt  # noqa: E402
-from PyQt5.QtGui import QImage, QPainter  # noqa: E402
+from PyQt5.QtGui import QColor, QImage, QPainter  # noqa: E402
 from PyQt5.QtWidgets import QApplication, QFileDialog, QStyleOptionGraphicsItem  # noqa: E402
 
 
@@ -91,8 +91,9 @@ def test_worker_error_frees_the_buttons(window, monkeypatch):
 
 def test_every_class_has_a_colour(window):
     w, *_ = window
-    from gui.theme import CLASS_COLOURS
-    assert set(CLASS_COLOURS) == set(w.category_names.values())
+    from gui.theme import PALETTES
+    assert all(set(palette) == set(w.category_names.values()) for palette in PALETTES.values())
+    assert all(len(set(palette.values())) == len(palette) for palette in PALETTES.values())
 
 
 def test_names_in_the_lists_are_known(window):
@@ -120,11 +121,10 @@ def test_buttons_and_progress_follow_the_work(window):
 
 def test_label_change_recolours_the_object(window):
     w, *_ = window
-    from gui.theme import CLASS_COLOURS
     rect = w.create_tardigrade("eutar_bla", [10, 10, 60, 60], [[20 + 5 * i, 30] for i in range(7)], 1)
     label = rect.data(1).get_label()
     w.recolour(label, "heter_ech")
-    colour = CLASS_COLOURS["heter_ech"].lower()
+    colour = w.colours["heter_ech"].lower()
     assert rect.pen().color().name() == colour and label.defaultTextColor().name() == colour
     assert all(pt.childItems()[0].brush().color().name() == colour for pt in rect.data(1).get_keypoints())
 
@@ -197,9 +197,9 @@ def test_classes_of_the_window_are_the_annotation_classes(window):
     assert all(name in CLASS_COLOURS for name in names)
 
 
-def test_class_label_is_white_on_the_colour_of_the_class(window):
+def test_class_label_is_black_or_white_on_the_colour_of_the_class(window):
     w, *_ = window
-    from gui.theme import CLASS_COLOURS
+    from gui.theme import halo_colour
     from gui.utils import LabelItem
     rect = w.create_tardigrade("heter_ech", [10, 10, 60, 60], [[20 + 5 * i, 30] for i in range(7)], 1)
     label = rect.data(1).get_label()
@@ -210,8 +210,10 @@ def test_class_label_is_white_on_the_colour_of_the_class(window):
     label.paint(painter, QStyleOptionGraphicsItem())
     painter.end()
     box = label.boundingRect()
-    assert image.pixelColor(2, int(box.height() / 2)).name() == CLASS_COLOURS["heter_ech"].lower()
-    assert any(image.pixelColor(x, int(box.height() / 2)).lightness() > 220 for x in range(int(box.width())))
+    colour = w.colours["heter_ech"]
+    assert image.pixelColor(3, int(box.height() / 2)).name() == colour.lower()
+    text = halo_colour(colour).name()  # black on the bright red
+    assert any(image.pixelColor(x, int(box.height() / 2)).name() == text for x in range(int(box.width())))
 
 
 def test_logo_in_the_menu_bar(window):
@@ -276,3 +278,71 @@ def test_drawing_interrupted_by_another_image_or_delete(window, tmp_path, monkey
         w.delete_selected()
     mouse_move(w)  # was: RuntimeError: wrapped C/C++ object of type QGraphicsRectItem has been deleted
     assert not w.follow_mouse_flag and not w.create_instance_flag and w.memory_item is None
+
+
+def test_outline_contrasts_with_the_colour():
+    from gui.theme import PALETTES, halo_colour
+    from PyQt5.QtGui import QColor
+    for palette in PALETTES.values():
+        for colour in palette.values():
+            assert abs(halo_colour(colour).lightnessF() - QColor(colour).lightnessF()) >= 0.4
+
+
+def test_palette_choice_recolours_the_photo(window, tmp_path, monkeypatch):
+    w, _, cv2 = window
+    from gui.theme import PALETTES
+    from gui.utils import TardigradeItem
+    img_dir = tmp_path / "images"
+    img_dir.mkdir()
+    for k in range(2):
+        cv2.imwrite(str(img_dir / f"{k}.jpg"), np.zeros((300, 400, 3), np.uint8))
+        ann = {"label": 3, "bbox": [50, 50, 150, 100],
+               "keypoints": [[60 + 20 * i, 75] for i in range(5)] + [[110, 60], [110, 90]]}
+        (img_dir / f"{k}.json").write_text(json.dumps({"path": str(img_dir / f"{k}.jpg"), "scale_bbox": [10, 10, 110, 20],
+                                                       "scale_value": 200.0, "annotations": [ann]}))
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", staticmethod(lambda *a, **k: str(img_dir)))
+    w.select_folder_in()
+    w.select_folder_out()
+    assert [w.colourComboBox.itemText(i) for i in range(w.colourComboBox.count())] == list(PALETTES)
+    assert w.colourComboBox.currentText() == "Bright" and w.colours is PALETTES["Bright"]
+    w.imagesListWidget.setCurrentRow(0)
+    w.open_image()
+    try:
+        for name in PALETTES:
+            w.colourComboBox.setCurrentText(name)
+            tard = next(i for i in w.scene.items() if isinstance(i, TardigradeItem))
+            colour = PALETTES[name][tard.get_label().toPlainText()].lower()
+            assert tard.get_rectangle().pen().color().name() == colour
+            assert all(pt.childItems()[0].brush().color().name() == colour for pt in tard.get_keypoints())
+            assert w.scale_item().pen().color().name() == PALETTES[name]["scale"].lower()
+            assert PALETTES[name]["eutar_tra"].lower() in w.legend.text().lower()
+        w.next_image()  # the chosen palette stays for the other photos
+        tard = next(i for i in w.scene.items() if isinstance(i, TardigradeItem))
+        assert tard.get_rectangle().pen().color().name() == PALETTES[name]["eutar_tra"].lower()
+    finally:
+        w.colourComboBox.setCurrentText("Bright")
+
+
+def test_objects_are_drawn_in_two_colours(window):
+    """Every line and keypoint has the colour of its class and black or white, seen on any photo."""
+    w, *_ = window
+    rect = w.create_tardigrade("eutar_tra", [20, 20, 180, 60], [[40 + 25 * i, 40] for i in range(5)] + [[120, 28], [120, 52]], 1)
+    tard = rect.data(1)
+    colour = w.colours["eutar_tra"].lower()
+    for background in (Qt.white, Qt.black):
+        image = QImage(200, 80, QImage.Format_RGB32)
+        image.fill(background)
+        painter = QPainter(image)
+        rect.paint(painter, QStyleOptionGraphicsItem())
+        tard.get_keypoints()[0].childItems()[0].paint(painter, QStyleOptionGraphicsItem())
+        painter.end()
+        top = {image.pixelColor(x, 20).name() for x in range(25, 175)}
+        assert colour in top and len(top - {colour, QColor(background).name()}) <= 3  # its colour and black or white
+        assert {"#000000", colour} <= top or {"#ffffff", colour} <= top
+        ring = [image.pixelColor(int(40 + dx), 40).lightness() for dx in (-4, -3, -2, 2, 3, 4)]
+        assert min(ring) < 40 or max(ring) > 215  # black or white around the keypoint
+
+
+def test_window_fits_a_small_screen(window):
+    w, *_ = window
+    assert w.minimumSizeHint().width() <= 1280  # the default width of the window

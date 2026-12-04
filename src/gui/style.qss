@@ -38,6 +38,8 @@ QLineEdit, QComboBox, QAbstractSpinBox { background: #FFFFFF; border: 1px solid 
     min-height: 18px; selection-background-color: #0F766E; selection-color: #FFFFFF; }
 QLineEdit:focus, QComboBox:focus, QAbstractSpinBox:focus { border-color: #0F766E; }
 QComboBox#scaleUnitComboBox { padding-right: 0; }
+QComboBox#colourComboBox { padding-left: 6px; padding-right: 0; }
+QComboBox#colourComboBox::drop-down { width: 20px; }
 QComboBox::drop-down { border: 0; width: 28px; }
 QComboBox::down-arrow { image: url("@ICONS@/chevron-down.svg"); width: 14px; height: 14px; }
 QComboBox QAbstractItemView { background: #FFFFFF; border: 1px solid #D9E0E6; selection-background-color: #E6F2F1;

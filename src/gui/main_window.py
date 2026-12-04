@@ -8,7 +8,7 @@ from threading import Thread
 
 from PyQt5 import QtGui, uic
 from PyQt5.QtCore import QSize, Qt, QUrl, pyqtSignal
-from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox, QProgressBar, QTextEdit
+from PyQt5.QtWidgets import QApplication, QComboBox, QFileDialog, QLabel, QMessageBox, QProgressBar, QTextEdit
 from gui import theme
 from gui.correction_tool import CorrectionTool
 from gui.help_window import HelpWindow
@@ -114,13 +114,20 @@ class UI(CorrectionTool):
         for widget in (self.status_label, self.progress_bar, self.progress_label):
             self.statusbar.addWidget(widget)
         self.statusbar.setContentsMargins(12, 0, 12, 0)
-        self.legend = QLabel("&nbsp;&nbsp;&nbsp;".join(
-            f'<span style="color:{theme.CLASS_COLOURS[label]}">&#9632;</span> {name}'
-            for name, label in self.category_names.items()))
+        self.legend = QLabel()
+        self.palette_shown("Bright")
         self.statusbar.addPermanentWidget(self.legend)
         self.legend.setVisible(False)
         self.tabWidget.currentChanged.connect(
             lambda: self.legend.setVisible(self.tabWidget.currentWidget() is self.correctionToolTab))
+
+    def palette_shown(self, name):
+        """The legend shows the colours of the classes, by the names on the labels of the objects (short, so the window
+        fits a small screen); the full names in its tool tip"""
+        self.legend.setText("&nbsp;&nbsp;".join(f'<span style="color:{theme.PALETTES[name][label]}">&#9632;</span> {label}'
+                                                for label in self.category_names.values()))
+        self.legend.setToolTip("<br>".join(f'<span style="color:{theme.PALETTES[name][label]}">&#9632;</span> {label}: '
+                                           f'{category}' for category, label in self.category_names.items()))
 
     def add_logo(self):
         """The logo at the left end of the menu bar: some desktops (GNOME) draw no window icon in the title bar"""
@@ -182,6 +189,7 @@ class UI(CorrectionTool):
         self.scaleUnitComboBox.currentTextChanged.connect(self.scale_value_change)
         self.scalePixelsSpinBox.valueChanged.connect(self.scale_pixels_change)
         self.autosaveBox.stateChanged.connect(self.auto_save_change)
+        self.colourComboBox.currentTextChanged.connect(self.palette_change)
 
     def set_variables(self):
         self.setWindowIcon(QtGui.QIcon(str(self.icon_path)))
@@ -191,6 +199,14 @@ class UI(CorrectionTool):
         self.detection_algorithm_change(self.detectionComboBox.currentText())
         self.scale_method_change(self.scaleComboBox.currentText())
         self.autosaveBox.setChecked(True)
+        for name, palette in theme.PALETTES.items():  # with a sample of the colours of the main classes
+            self.colourComboBox.addItem(theme.palette_icon(palette), name)
+        self.colourComboBox.setIconSize(QSize(36, 12))
+        # closed: only the colours (the window fits a small screen); the names in the list
+        self.colourComboBox.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.colourComboBox.setMinimumContentsLength(1)
+        self.colourComboBox.setFixedWidth(68)
+        self.colourComboBox.view().setMinimumWidth(self.colourComboBox.view().sizeHintForColumn(0) + 24)
         self.update_buttons()
 
     def textbox_print_msg(self, msg):
