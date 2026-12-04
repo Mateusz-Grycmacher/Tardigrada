@@ -167,6 +167,8 @@ def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None, sc
                     "keypoints": predicted["keypoints"][j].tolist(),
                     "score": float(predicted["scores"][j])
                 }
+                if "suspect" in predicted:  # YOLO + HRNet: a skeleton that breaks the usual geometry, to be checked
+                    result_dict["suspect"] = bool(predicted["suspect"][j])
                 out_dict["annotations"].append(result_dict)
 
             out_path = args.output_dir / (img_path.stem + ".json")
