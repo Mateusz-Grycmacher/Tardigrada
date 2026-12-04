@@ -70,5 +70,6 @@ if __name__ == "__main__":
                         help="run name: weights in yolo/runs/<name>/weights (default: train, or train_synthetic)")
     parser.add_argument("-s", "--synthetic", type=int, default=0,
                         help="add this many synthetic scenes to the train photos")
+    parser.add_argument("-e", "--epochs", type=int, default=None, help="override epochs of params.yaml")
     args = parser.parse_args()
-    train(args.model, args.name, args.synthetic)
+    train(args.model, args.name, args.synthetic, **({"epochs": args.epochs} if args.epochs else {}))
