@@ -102,7 +102,9 @@ def log_error_and_queue(queue, info):
     queue.put(str(info) + "\n")
 
 
-def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None, scale_method="classifier"):
+def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None, scale_method="classifier",
+                  structured=True):
+    """structured: YOLO26 + HRNet decodes the heatmaps with the skeleton prior (hrnet/topdown.structured_decode)."""
     images_paths = prepare_paths(args)
 
     inference_params = {
@@ -117,7 +119,7 @@ def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None, sc
         },
 
         "yolo_hrnet": {
-            "model": TopDownKeypointDetector,
+            "model": partial(TopDownKeypointDetector, structured=structured),
             "function": predict_yolo_hrnet
         }
     }

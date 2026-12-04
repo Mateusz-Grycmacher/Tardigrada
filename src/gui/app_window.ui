@@ -299,6 +299,19 @@
                   </widget>
                  </item>
                  <item>
+                  <widget class="QCheckBox" name="structuredBox">
+                   <property name="text">
+                    <string>Skeleton prior</string>
+                   </property>
+                   <property name="toolTip">
+                    <string>Structured decoding: the keypoints are chosen as the most plausible skeleton among the peaks of the heatmaps (fewer mixed-up axes on other microscopes). Off: the maximum of each heatmap.</string>
+                   </property>
+                   <property name="checked">
+                    <bool>true</bool>
+                   </property>
+                  </widget>
+                 </item>
+                 <item>
                   <widget class="QLabel" name="scaleAlgLabel">
                    <property name="text">
                     <string>Scale detection</string>

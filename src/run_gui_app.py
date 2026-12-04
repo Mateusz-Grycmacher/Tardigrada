@@ -50,7 +50,7 @@ class MainWindow(UI):
         args = namedtuple("args", ["input_dir", "output_dir"])
         args_parsed = args(self._folder_path_in, self._folder_path_out)
         self.run_worker("Inference", run_inference, args_parsed, self.msg_queue, stop, self.inference_model_name,
-                        None, self.scale_method)
+                        None, self.scale_method, self.structured_decoding)
 
     def calc_mass_worker(self, stop):
         """Runs in self.mass_calc_thread"""

@@ -48,6 +48,7 @@ class UI(CorrectionTool):
         self.start_msg_thread()
         self.spline_interpolation_algorithm = None
         self.inference_model_name = None
+        self.structured_decoding = True  # YOLO26 + HRNet: the skeleton prior (structuredBox)
         self.scale_method = None
 
         self.category_names = OrderedDict({
@@ -168,6 +169,7 @@ class UI(CorrectionTool):
         self.clearButton.pressed.connect(self.clear_info)
         self.interpolationComboBox.currentTextChanged.connect(self.curve_algorithm_change)
         self.detectionComboBox.currentTextChanged.connect(self.detection_algorithm_change)
+        self.structuredBox.toggled.connect(self.structured_decoding_change)
         self.scaleComboBox.currentTextChanged.connect(self.scale_method_change)
         # correction tool tab
         self.imagesListWidget.itemDoubleClicked.connect(self.open_image)
@@ -330,6 +332,11 @@ class UI(CorrectionTool):
 
     def detection_algorithm_change(self, method):
         self.inference_model_name = self.models_names[method]
+        self.structuredBox.setVisible(self.inference_model_name == "yolo_hrnet")  # only HRNet decodes heatmaps
+
+    def structured_decoding_change(self, checked):
+        """Connected to the skeleton prior check box"""
+        self.structured_decoding = checked
 
     def scale_method_change(self, method):
         """Connected to the scale detection combo box"""

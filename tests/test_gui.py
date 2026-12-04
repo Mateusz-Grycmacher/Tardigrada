@@ -217,3 +217,20 @@ def test_class_label_is_white_on_the_colour_of_the_class(window):
 def test_logo_in_the_menu_bar(window):
     w, *_ = window
     assert w.menuBar().cornerWidget(Qt.TopLeftCorner) is w.logo and not w.logo.pixmap().isNull()
+
+
+def test_skeleton_prior_box_only_for_hrnet_and_passed_to_the_inference(window, monkeypatch):
+    w, run_gui_app, _ = window
+    for name, model in w.models_names.items():
+        w.detectionComboBox.setCurrentText(name)
+        assert w.structuredBox.isHidden() == (model != "yolo_hrnet")
+    w.detectionComboBox.setCurrentText("YOLO26 + HRNet")
+    assert w.structuredBox.isChecked() and w.structured_decoding
+    calls = []
+    monkeypatch.setattr(run_gui_app, "run_inference", lambda *args: calls.append(args))
+    w.structuredBox.setChecked(False)
+    w.stop_flag = False
+    w.inference_worker(lambda: False)
+    assert calls[0][3] == "yolo_hrnet" and calls[0][-1] is False
+    w.structuredBox.setChecked(True)
+    w.detectionComboBox.setCurrentIndex(0)
