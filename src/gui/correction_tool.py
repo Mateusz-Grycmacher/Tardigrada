@@ -37,17 +37,28 @@ class CorrectionTool(QMainWindow):
         self.pixmap = QGraphicsPixmapItem()
         self.scene.addItem(self.pixmap)
 
+    def stop_drawing(self):
+        """Ends the drawing or resizing of an object: the object stays as it is, the mouse no longer moves it"""
+        self.follow_mouse_flag = False
+        self.create_instance_flag = False
+        self.memory_item = None
+        self.memory_rect_pts = None
+        self.pixmap.setCursor(Qt.ArrowCursor)
+
     def set_scene(self, img_path):
         """
         Add an image to the 'Correction Tool' scene and draw object associated with the passed image path
         :param img_path: Path - path from which the images are downloaded
         """
+        # the objects of the previous image go with its scene: an object being drawn must not be followed any more
+        self.stop_drawing()
         self.initialize_scene()
         pixmap = QtGui.QPixmap(str(img_path))
         size = max(pixmap.width(), pixmap.height())
         # visible when the whole photo is shown, but not covering the tardigrade when zoomed
         self.point_size, self.font_size = max(3, round(size / 450)), max(13, round(size / 130))
         self.create_img_objects(img_path)
+        self.memory_item = None  # set by creating the objects of the image, none of them is being drawn
         self.pixmap.setPixmap(pixmap)
         self.graphicsView.setScene(self.scene)
         if pixmap.size() != self.view_size:  # the zoom stays between photos of the same size
@@ -79,10 +90,11 @@ class CorrectionTool(QMainWindow):
         """Connected to the 'Delete' button - deletes the selected tardigrade item and all children items"""
         # several parts of one tardigrade may be selected
         for tard_item in {item.data(1) for item in self.scene.selectedItems() if item.data(1)}:
+            if tard_item is self.memory_item:  # deleted while it was being drawn
+                self.stop_drawing()
             for pt in tard_item.get_keypoints():
                 self.scene.removeItem(pt)
-            self.scene.removeItem(tard_item.get_rectangle())
-            self.scene.removeItem(tard_item.get_label())
+            self.scene.removeItem(tard_item.get_rectangle())  # with its label (a child item)
             self.scene.removeItem(tard_item)
 
     def get_mouse_pos(self, event):
@@ -376,6 +388,8 @@ class CorrectionTool(QMainWindow):
         item = self.scale_item()
         if pixels <= 0:
             if item:
+                if item is self.memory_item:  # removed while it was being drawn
+                    self.stop_drawing()
                 self.scene.removeItem(item)
             self.image_data["scale_bbox"] = []
         elif item is None:

@@ -234,3 +234,45 @@ def test_skeleton_prior_box_only_for_hrnet_and_passed_to_the_inference(window, m
     assert calls[0][3] == "yolo_hrnet" and calls[0][-1] is False
     w.structuredBox.setChecked(True)
     w.detectionComboBox.setCurrentIndex(0)
+
+
+def drawing_started(w, monkeypatch):
+    """'Add object' and the first click: the new tardigrade follows the mouse."""
+    from PyQt5.QtCore import QEvent, QPoint, QPointF
+    from PyQt5.QtGui import QMouseEvent
+    click = QMouseEvent(QEvent.MouseButtonPress, QPointF(QPoint(60, 60)), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+    w.window = types.SimpleNamespace(comboBox=types.SimpleNamespace(currentText=lambda: "Eutardigrada"))
+    w.create_instance_flag, w.follow_mouse_flag = True, False
+    w.eventFilter(w.graphicsView.viewport(), click)
+    assert w.follow_mouse_flag and w.memory_item is not None
+
+
+def mouse_move(w):
+    from PyQt5.QtCore import QEvent, QPoint, QPointF
+    from PyQt5.QtGui import QMouseEvent
+    move = QMouseEvent(QEvent.MouseMove, QPointF(QPoint(90, 80)), Qt.NoButton, Qt.NoButton, Qt.NoModifier)
+    w.eventFilter(w.graphicsView.viewport(), move)
+
+
+@pytest.mark.parametrize("interrupt", ["next image", "delete"])
+def test_drawing_interrupted_by_another_image_or_delete(window, tmp_path, monkeypatch, interrupt):
+    w, _, cv2 = window
+    img_dir = tmp_path / "images"
+    img_dir.mkdir()
+    for k in range(2):
+        cv2.imwrite(str(img_dir / f"{k}.jpg"), np.zeros((300, 400, 3), dtype=np.uint8))
+    monkeypatch.setattr(QFileDialog, "getExistingDirectory", staticmethod(lambda *a, **k: str(img_dir)))
+    w.select_folder_in()
+    w.select_folder_out()
+    w.imagesListWidget.setCurrentRow(0)
+    w.open_image()
+    drawing_started(w, monkeypatch)
+    import gc
+    if interrupt == "next image":
+        w.next_image()
+        gc.collect()  # the scene of the previous image and its objects are gone
+    else:
+        w.memory_item.get_rectangle().setSelected(True)
+        w.delete_selected()
+    mouse_move(w)  # was: RuntimeError: wrapped C/C++ object of type QGraphicsRectItem has been deleted
+    assert not w.follow_mouse_flag and not w.create_instance_flag and w.memory_item is None
