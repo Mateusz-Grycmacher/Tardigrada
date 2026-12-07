@@ -27,7 +27,10 @@ src/keypoints_detector/kpt_rcnn/checkpoints/
 src/keypoints_detector/yolo/runs/
 
 !images/*
+!docs/manual/images/*
 !src/gui/icons.zip
 src/keypoints_detector/hrnet/work_dirs/
 src/keypoints_detector/hrnet/checkpoints/
 results/
+# the user manual built by mkdocs (mkdocs.yml)
+/build/

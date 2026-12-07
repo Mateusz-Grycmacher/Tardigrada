@@ -7,8 +7,9 @@ from queue import Queue
 from threading import Thread
 
 from PyQt5 import QtGui, uic
-from PyQt5.QtCore import QSize, Qt, QUrl, pyqtSignal
-from PyQt5.QtWidgets import QApplication, QComboBox, QFileDialog, QLabel, QMessageBox, QProgressBar, QTextEdit
+from PyQt5.QtCore import QSize, Qt, pyqtSignal
+from PyQt5.QtWidgets import (QApplication, QComboBox, QFileDialog, QLabel, QMessageBox, QProgressBar, QShortcut,
+                             QTextEdit)
 from gui import theme
 from gui.correction_tool import CorrectionTool
 from gui.help_window import HelpWindow
@@ -33,7 +34,7 @@ class UI(CorrectionTool):
         self.textbox = self.findChild(QTextEdit, "textEdit")
         self.cursor = self.textbox.textCursor()
         self.graphicsView.viewport().installEventFilter(self)
-        self.help_window = HelpWindow(str(self.find_file_dir("docs/user_manual.pdf")))
+        self.help_window = HelpWindow(Path.cwd().parent)
         self.icon_path = Path(self.find_file_dir("src/gui/icons").parent / "icons/tarmass_icon.png")
         self.auto_save = False
         self.stop_flag = True
@@ -163,6 +164,7 @@ class UI(CorrectionTool):
         self.actionSave.setShortcut(QtGui.QKeySequence("Ctrl+s"))
         self.actionSave.triggered.connect(self.save_points)
         self.actionHelp.triggered.connect(self.open_help)
+        QShortcut(QtGui.QKeySequence("F1"), self, self.open_context_help)
         self.actionAbout.triggered.connect(self.show_about)
         self.work_finished.connect(self.set_finished)
 
@@ -291,8 +293,11 @@ class UI(CorrectionTool):
         self.auto_save = not self.auto_save
 
     def open_help(self):
-        self.help_window.show()
-        self.help_window.webView.setUrl(QUrl.fromLocalFile(self.help_window.pdf_dir))
+        self.help_window.open()
+
+    def open_context_help(self):
+        """F1: the page of the manual about the current bookmark"""
+        self.help_window.open("correcting" if self.tabWidget.currentWidget() is self.correctionToolTab else "quick-start")
 
     def show_about(self):
         QMessageBox.about(self, "About TarMass", (

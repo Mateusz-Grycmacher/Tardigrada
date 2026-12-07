@@ -1,6 +1,7 @@
 """Standalone executable of the app (cx_Freeze 7): python setup.py build -> build/exe.<platform>/TarMass.
 The trained models found at the config.py paths are copied to models/ next to the executable (HRNet only as
-ONNX, MMPose is not included), together with the EasyOCR models of the scale detector (~/.EasyOCR/model)."""
+ONNX, MMPose is not included), together with the EasyOCR models of the scale detector (~/.EasyOCR/model), and the user
+manual built by mkdocs (mkdocs build in the repository, build/manual) to manual/."""
 import shutil
 import sys
 import zipfile
@@ -18,6 +19,12 @@ sys.setrecursionlimit(5000)
 if not Path("gui/icons").is_dir():  # the icons are kept in the repository as a zip
     with zipfile.ZipFile("gui/icons.zip") as icons:
         icons.extractall("gui")
+
+
+MANUAL = Path(__file__).resolve().parents[1] / "build/manual"
+if not (MANUAL / "index.html").is_file():
+    sys.exit(f"No user manual in {MANUAL}: run 'mkdocs build' in the repository first (pip install -r "
+             f"docs/requirements.txt)")
 
 
 def model_files():
@@ -79,7 +86,7 @@ build_options = {
     "include_files": [("gui/icons", "icons"), ("gui/tabler", "tabler"),
                       ("gui/style.qss", "style.qss"), ("gui/app_window.ui", "app_window.ui"),
                       ("gui/instance_window.ui", "instance_window.ui"),
-                      ("../docs/user_manual.pdf", "user_manual.pdf"), ("../LICENSE", "LICENSE"),
+                      (str(MANUAL), "manual"), ("../LICENSE", "LICENSE"),
                       ("scale_detector/bar_classifier.json", "models/bar_classifier.json")] + model_files(),
     # training, evaluation and export only
     "excludes": ["tkinter", "mmpose", "mmcv", "mmengine", "mmdet", "ray", "tensorboard", "albumentations",

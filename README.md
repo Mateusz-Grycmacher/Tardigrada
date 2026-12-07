@@ -93,7 +93,7 @@ Test split: 32 photos, 630 tardigrades, never used for training or model selecti
 
 YOLO26 + HRNet gives the most accurate keypoints and biomass, and YOLO26-pose is the fastest. All metrics, per object size and per crowding, are in [docs/training.md](docs/training.md#comparison-and-benchmark).
 
-See [docs/training.md](docs/training.md) for how to train a new [keypoint model](docs/training.md#a-new-keypoint-model-on-your-own-photos) or [scale bar classifier](docs/training.md#scale-bar-classifier), and the [user manual](docs/user_manual.pdf) for the application.
+See [docs/training.md](docs/training.md) for how to train a new [keypoint model](docs/training.md#a-new-keypoint-model-on-your-own-photos) or [scale bar classifier](docs/training.md#scale-bar-classifier), and the [user manual](docs/manual/index.md) for the application (built with `mkdocs build`, see `mkdocs.yml`; Help > User manual or F1 in the application).
 
 ## Getting started
 

@@ -24,6 +24,17 @@ RUN pip install --no-cache-dir --upgrade pip && \
     rm -rf opencv_python_headless.libs torch/include torch/test torch/bin/protoc* torch/bin/test_* && \
     find . -type d -name tests -prune -exec rm -rf {} +
 
+# The user manual (mkdocs.yml), shown by Help > User manual; a manual built in the mounted repository (build/manual)
+# is shown instead, so a change of the manual is seen without building the image again
+FROM build AS manual
+COPY docs/requirements.txt docs/requirements.txt
+RUN python3 -m venv /opt/docs && /opt/docs/bin/pip install --no-cache-dir -r docs/requirements.txt
+COPY mkdocs.yml .
+COPY docs/hooks.py docs/hooks.py
+COPY docs/manual docs/manual
+COPY src/version.py src/version.py
+RUN NO_MKDOCS_2_WARNING=1 /opt/docs/bin/mkdocs build --strict --site-dir /opt/manual
+
 FROM ubuntu:24.04
 ARG DEBIAN_FRONTEND=noninteractive
 WORKDIR /tarmass/src
@@ -48,5 +59,8 @@ ENV PATH="/opt/venv/bin:$PATH" \
 RUN python -c "import easyocr; easyocr.Reader(['en'], gpu=False)" && \
     python -c "import cv2, torch, torchvision, ultralytics, onnxruntime, scipy, pandas, seaborn, pycocotools, fpdf" && \
     chmod -R a+rX /opt/easyocr && rm -rf /tmp/*
+
+# last: a change of the manual does not repeat the steps above
+COPY --from=manual /opt/manual /opt/manual
 
 CMD ["python", "run_gui_app.py"]

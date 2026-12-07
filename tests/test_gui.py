@@ -346,3 +346,34 @@ def test_objects_are_drawn_in_two_colours(window):
 def test_window_fits_a_small_screen(window):
     w, *_ = window
     assert w.minimumSizeHint().width() <= 1280  # the default width of the window
+
+
+def test_manual_page_from_the_disk_or_online(tmp_path):
+    from gui.help_window import ONLINE, manual_url
+    (tmp_path / "correcting.html").write_text("<html></html>")
+    url = manual_url("correcting", "the-scale", [tmp_path / "missing", tmp_path])
+    assert url.isLocalFile() and url.toLocalFile() == str(tmp_path / "correcting.html") and url.fragment() == "the-scale"
+    assert manual_url("models", dirs=[tmp_path]).toString() == ONLINE + "models.md"  # not built
+
+
+def test_every_page_of_the_manual_is_in_its_navigation():
+    yaml = pytest.importorskip("yaml")
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    config = yaml.safe_load((root / "mkdocs.yml").read_text().replace("!!python", "#"))
+    nav = {page for item in config["nav"] for page in item.values()}
+    assert nav == {p.name for p in (root / "docs/manual").glob("*.md")}
+    for page in ("quick-start", "correcting"):  # opened by F1
+        assert f"{page}.md" in nav
+
+
+def test_f1_opens_the_page_of_the_bookmark(window, monkeypatch):
+    w, *_ = window
+    pages = []
+    monkeypatch.setattr(w.help_window, "open", lambda page="index", anchor="": pages.append(page))
+    for tab in (w.controlTab, w.correctionToolTab):
+        w.tabWidget.setCurrentWidget(tab)
+        w.open_context_help()
+    w.open_help()
+    assert pages == ["quick-start", "correcting", "index"]
+    w.tabWidget.setCurrentWidget(w.controlTab)
