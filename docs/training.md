@@ -143,13 +143,24 @@ python -m synthetic.skins                                    # datasets/syntheti
 python -m synthetic.skins --classes 2 3 --min_size 60        # more of the rare classes
 python -m keypoints_detector.open_dataset.download_other     # datasets/open_web_other: photos of other organisms
 python -m synthetic.compose -n 20 --preview -o /tmp/scenes   # a few scenes to check first
-python -m synthetic.compose -n 2000 --seed 100               # datasets/synthetic_v2 (1.6 GB, about 15 min on 14 processes)
+python -m synthetic.compose -n 2000 --seed 100               # datasets/synthetic_v3 (1.6 GB, about 15 min on 14 processes)
 python -m synthetic.check_realism -n 50                      # the model of the app on the scenes
 python keypoints_detector/yolo/train.py --synthetic 190      # the first 190 scenes added to the train photos
 python keypoints_detector/hrnet/train.py --synthetic 300
+python keypoints_detector/yolo/train.py --web --synthetic 300   # also the annotated internet photos
 ```
 
-`--synthetic` adds scenes to the train photos only (val and test stay real) and trains in its own folder (`yolo/runs/train_synthetic`, `hrnet/work_dirs/<config>_synthetic`). An epoch gets longer by the added scenes, so compare the models at the same number of iterations.
+`--synthetic` adds scenes to the train photos only (val and test stay real) and trains in its own folder (`yolo/runs/train_synthetic`, `hrnet/work_dirs/<config>_synthetic`). An epoch gets longer by the added scenes, so compare the models at the same number of iterations. `--web` adds the annotated internet photos (`datasets/annotate_heter` and `annotate_eutar`, converted by `python -m keypoints_detector.open_dataset.to_coco annotate_heter annotate_eutar`) to each split: their train split to the training, their val and test splits to those of dataset_270 (the best epoch is chosen on both). `keypoints_detector/open_dataset/training.py` links them into `datasets/web_<split>` (YOLO labels, MMPose file) and, for HRNet, which validates on one dataset, into `datasets/eval_<split>` together with dataset_270, without changing the annotation folders. Photos with a class the models do not learn (*heter_aquatic*, *heter_other*) are left out of every split. The run folders get `_web` in the name.
+
+### Evaluation on the sets of issue #25
+
+`keypoints_detector/evaluate_sets.py` evaluates YOLO26 and YOLO26 + HRNet (and HRNet on the true boxes) of one or more models with the same metrics on: `val` and `test` (dataset_270 + internet photos, also each part: `270_test`, `web_test`...) and `mosaic`, the 267 mosaics of `datasets/dataset_537` (frames of videos, 1056 tardigrades, never trained on). Old 3-class weights are evaluated with their classes mapped to eutar / heter. Besides the metrics of `metrics.py` it gives per annotation class the recall, the tardigrades read as the other group (Eutardigrada as Heterotardigrada gives a 3 times smaller biomass) and the length, width and biomass errors with bootstrap 95 % intervals.
+
+```bash
+python -m keypoints_detector.evaluate_sets --sets val 270_test web_test test mosaic -o ../results/issue25 \
+    -m app=keypoints_detector/yolo/runs/pose/train/weights/best.pt,keypoints_detector/hrnet/checkpoints/hrnet_best.pth \
+    -m new=keypoints_detector/yolo/runs/train_web_synthetic/weights/best.pt,keypoints_detector/hrnet/work_dirs/td-hm_hrnet-w32_tardigrade-256x256_web_synthetic/hrnet_best.pth
+```
 
 ## Evaluation metrics
 `kpt_rcnn/test.py`, `yolo/test.py` and `hrnet/test.py` (`--split test`, `-m` for an `.onnx` export) report, besides the box and keypoint AP, the same metrics for both models (`src/keypoints_detector/metrics.py`), at the score threshold of the app (`BOX_SCORE_THRESH`, `YOLO_CONF_THRESH`):

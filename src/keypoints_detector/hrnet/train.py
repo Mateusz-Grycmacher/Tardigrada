@@ -12,6 +12,7 @@ from mmengine.config import Config
 from mmengine.runner import Runner
 
 from keypoints_detector.hrnet.prepare_data import prepare_data
+from keypoints_detector.open_dataset import training as web
 from synthetic.training import mmpose_annotations
 
 HRNET_DIR = Path(__file__).resolve().parent
@@ -22,23 +23,34 @@ def load_config(config):
     return Config.fromfile(str(path)), path.stem
 
 
-def add_synthetic(cfg, scenes):
-    """The first scenes of the synthetic set added to the train photos."""
-    annotations = mmpose_annotations(scenes)
+def add_datasets(cfg, annotation_files):
+    """Train sets in the layout of dataset_270 (<root>/images, <root>/mmpose/<file>.json) added to the train photos:
+    the internet photos (open_dataset/training.py), the synthetic scenes (synthetic/training.py)."""
     real = cfg.train_dataloader.dataset
     pipeline = real.pipeline
     real.pipeline = []
-    synthetic = {**real, "data_root": f"{annotations.parents[1]}/", "ann_file": "mmpose/train.json"}
-    cfg.train_dataloader.dataset = dict(type="CombinedDataset", metainfo=real.metainfo, datasets=[real, synthetic],
+    extra = [{**real, "data_root": f"{path.parents[1]}/", "ann_file": f"mmpose/{path.name}"}
+             for path in annotation_files]
+    cfg.train_dataloader.dataset = dict(type="CombinedDataset", metainfo=real.metainfo, datasets=[real, *extra],
                                         pipeline=pipeline)
 
 
-def train(config, epochs=None, batch_size=None, work_dir=None, synthetic=0):
+def train(config, epochs=None, batch_size=None, work_dir=None, synthetic=0, web_photos=False):
+    """synthetic: scenes added to the train photos; web_photos: the annotated internet photos added to train, val
+    and test."""
     prepare_data()
     cfg, name = load_config(config)
-    if synthetic:
-        add_synthetic(cfg, synthetic)
-        name += "_synthetic"
+    extra = ([web.mmpose_annotations("train")] if web_photos else []) + \
+            ([mmpose_annotations(synthetic)] if synthetic else [])
+    if extra:
+        add_datasets(cfg, extra)
+    if web_photos:  # val and test: dataset_270 + the internet photos, in one dataset (open_dataset/training.py)
+        for split in ("val", "test"):
+            path = web.eval_view(split)
+            dataset = getattr(cfg, f"{split}_dataloader").dataset
+            dataset.data_root, dataset.ann_file = f"{path.parents[1]}/", f"mmpose/{path.name}"
+            getattr(cfg, f"{split}_evaluator").ann_file = str(path)
+    name += ("_web" if web_photos else "") + ("_synthetic" if synthetic else "")
     cfg.work_dir = str(work_dir or HRNET_DIR / "work_dirs" / name)
     if epochs:
         cfg.train_cfg.max_epochs = epochs
@@ -65,6 +77,8 @@ if __name__ == "__main__":
     parser.add_argument("-b", "--batch_size", type=int, default=None)
     parser.add_argument("-w", "--work_dir", default=None)
     parser.add_argument("-s", "--synthetic", type=int, default=0,
-                        help="add this many synthetic scenes to the train photos (work_dirs/<config>_synthetic)")
+                        help="add this many synthetic scenes to the train photos (work_dirs/<config>[_web]_synthetic)")
+    parser.add_argument("--web", action="store_true",
+                        help="add the annotated internet photos (datasets/annotate_*) to train, val and test")
     args = parser.parse_args()
-    train(args.config, args.epochs, args.batch_size, args.work_dir, args.synthetic)
+    train(args.config, args.epochs, args.batch_size, args.work_dir, args.synthetic, args.web)

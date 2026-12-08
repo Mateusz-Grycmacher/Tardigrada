@@ -2,7 +2,7 @@
 whole scene then seen through a simulated microscope (optics.py), labelled in the COCO format of dataset_270.
 
     python -m synthetic.compose -n 12 --preview -o /tmp/examples   # a few scenes to check first
-    python -m synthetic.compose -n 2000                            # datasets/synthetic_v2/{images,annotations.json}
+    python -m synthetic.compose -n 2000                            # datasets/synthetic_v3/{images,annotations.json}
     python -m synthetic.compose -n 2000 --workers 8                # parallel processes (default: all cores but 2)
 
 The model must not be able to tell the class by the background, so:
@@ -63,7 +63,7 @@ from synthetic.optics import simulate
 from synthetic.repose import repose
 from synthetic.skins import OUT_DIR as SKINS_DIR, background_colour
 
-OUT_DIR = Path(cfg.REPO_ROOT) / "src/keypoints_detector/datasets/synthetic_v2"
+OUT_DIR = Path(cfg.REPO_ROOT) / "src/keypoints_detector/datasets/synthetic_v3"
 OTHER_DIR = Path(cfg.REPO_ROOT) / "src/keypoints_detector/datasets/open_web_other"  # download_other.py
 MAX_UPSCALE = 1.15
 EDGE_MARGIN = 0.07  # of the frame on each side left free by the pasted tardigrades (the lens distortion cuts it)

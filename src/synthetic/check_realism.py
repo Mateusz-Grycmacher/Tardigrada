@@ -3,7 +3,7 @@ with the metrics of the evaluation, separately for the pasted tardigrades and fo
 Pasted tardigrades that are detected and measured as well as the real ones look real to the model; much worse
 results would point to artefacts (edges, colours, scale).
 
-    python -m synthetic.check_realism -d datasets/synthetic_v2 -n 50
+    python -m synthetic.check_realism -d datasets/synthetic_v3 -n 50
 """
 import json
 from argparse import ArgumentParser
@@ -61,7 +61,7 @@ def main(args):
                   f"{(objects['pred_label'][found] == objects['true_label'][found]).mean():.3f} | "
                   f"{rel('length'):.3f} | {rel('width'):.3f} | {rel('mass'):.3f} | "
                   f"{np.nanmean(objects['kpt_err_norm'][ok]):.4f} |")
-    # per microscope profile and background (synthetic_v2): recall and class accuracy of the pasted tardigrades
+    # per microscope profile and background (synthetic_v3): recall and class accuracy of the pasted tardigrades
     image_info = coco["images"][:args.n]
     if "microscope" in image_info[0]:
         per_object = np.concatenate([[(i["microscope"], "synthetic" if i["background"] == "synthetic" else "real")]
