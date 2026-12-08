@@ -85,3 +85,26 @@ def test_frozen_stage_trains_only_the_head():
     _, model = build("td-hm_dinov2-s14-frozen_tardigrade-448x448")
     trained = {name.split(".")[0] for name, p in model.named_parameters() if p.requires_grad}
     assert trained == {"head"}
+
+
+def test_shorter_run_scales_the_schedule():
+    from keypoints_detector.hrnet.train import scale_schedule
+    cfg, _ = build("td-hm_dinov2-s14_tardigrade-448x448")
+    scale_schedule(cfg, 100 / cfg.train_cfg.max_epochs)
+    warmup, cosine = cfg.param_scheduler
+    assert warmup.end == 500 and cosine.end == 100 and cosine.T_max == 100
+
+
+def test_stop_file_ends_the_run_after_the_epoch(tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from keypoints_detector.hrnet import train as hrnet_train
+    hrnet_train.request_stop("td-hm_dinov2-s14_tardigrade-448x448", work_dir=tmp_path)
+    assert (tmp_path / hrnet_train.STOP_FILE).is_file()
+    runner = SimpleNamespace(work_dir=str(tmp_path), epoch=7, logger=MagicMock(),
+                             train_loop=SimpleNamespace(stop_training=False))
+    hrnet_train.StopFileHook().after_train_epoch(runner)
+    assert runner.train_loop.stop_training and not (tmp_path / hrnet_train.STOP_FILE).exists()
+    hrnet_train.StopFileHook().after_train_epoch(runner := SimpleNamespace(
+        work_dir=str(tmp_path), epoch=8, logger=MagicMock(), train_loop=SimpleNamespace(stop_training=False)))
+    assert not runner.train_loop.stop_training
