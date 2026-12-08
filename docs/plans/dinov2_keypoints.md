@@ -88,11 +88,32 @@ Stan na 2026-12-08. Pomysł 1 z `POMYSŁY.md`.
   działa już z HRNet, z lepszym modelem będzie lepiej.
 - Pomysł 4 (rozpoznawanie gatunków): ten sam backbone DINOv2 jako ekstraktor cech wycinków osobników.
 
+## Jak uruchomić (po treningu YOLO + HRNet)
+
+```bash
+cd src
+# etap A: zamrożony backbone, ok. 50 epok
+python keypoints_detector/hrnet/train.py -c td-hm_dinov2-s14-frozen_tardigrade-448x448 --web --synthetic 300
+# etap B: cały model, start od etapu A
+python keypoints_detector/hrnet/train.py -c td-hm_dinov2-s14_tardigrade-448x448 --web --synthetic 300 \
+    --load_from keypoints_detector/hrnet/work_dirs/td-hm_dinov2-s14-frozen_tardigrade-448x448_web_synthetic/hrnet_best.pth
+# ocena na tych samych zbiorach co HRNet (ramki z nowego YOLO)
+python -m keypoints_detector.evaluate_sets --sets val -m dinov2=<yolo best.pt>,<work_dir>/hrnet_best.pth
+```
+
+Wagi DINOv2 pobierają się przy pierwszym treningu do `~/.cache/torch/hub/checkpoints` (już pobrane: ViT-S/14 i
+ViT-S/14-reg4). Rejestry włącza `model.backbone.registers=4` w configu.
+
 ## Kroki do odhaczenia
 
 - [ ] Trening referencyjny YOLO + HRNet na nowych danych (przed tym planem)
-- [ ] Backbone `DINOv2` w rejestrze MMPose + test kształtów
-- [ ] Config 448×448, etap A (zamrożony backbone), wyniki na val
+- [x] Backbone `DINOv2` w rejestrze MMPose + testy (`keypoints_detector/dinov2/backbone.py`, `tests/test_dinov2.py`;
+      oficjalne wagi ViT-S/14 i ViT-S/14-reg4 wczytują się bez brakujących kluczy; porównanie wyjścia z oficjalnym kodem
+      DINOv2 jeszcze do zrobienia)
+- [x] Configi 448×448: `hrnet/configs/td-hm_dinov2-s14-frozen_tardigrade-448x448.py` (etap A),
+      `td-hm_dinov2-s14_tardigrade-448x448.py` (etap B, LLRD 0.75), wspólna baza `_base_dinov2_s14_448.py`;
+      `hrnet/train.py --load_from` (etap B od głowy z etapu A)
+- [ ] Etap A (zamrożony backbone) na GPU: sprawdzić batch 16 na 6 GB, wyniki na val
 - [ ] Etap B (fine-tuning z LLRD), wyniki na val
 - [ ] Ewentualnie głowa DPT / inne wejście
 - [ ] Ocena na test dataset_270 i test web, czas CPU, tabela w `docs/training.md`

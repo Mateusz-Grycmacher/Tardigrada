@@ -35,9 +35,9 @@ def add_datasets(cfg, annotation_files):
                                         pipeline=pipeline)
 
 
-def train(config, epochs=None, batch_size=None, work_dir=None, synthetic=0, web_photos=False):
+def train(config, epochs=None, batch_size=None, work_dir=None, synthetic=0, web_photos=False, load_from=None):
     """synthetic: scenes added to the train photos; web_photos: the annotated internet photos added to train, val
-    and test."""
+    and test; load_from: a checkpoint to start from (e.g. stage A of the DINOv2 model)."""
     prepare_data()
     cfg, name = load_config(config)
     extra = ([web.mmpose_annotations("train")] if web_photos else []) + \
@@ -57,6 +57,8 @@ def train(config, epochs=None, batch_size=None, work_dir=None, synthetic=0, web_
         cfg.train_cfg.val_interval = min(cfg.train_cfg.val_interval, epochs)
     if batch_size:
         cfg.train_dataloader.batch_size = batch_size
+    if load_from:
+        cfg.load_from = str(load_from)
     runner = Runner.from_cfg(cfg)
     runner.train()
     # the best checkpoint (keypoint AP on val) and its config side by side, as predict.py and export_onnx.py
@@ -76,9 +78,10 @@ if __name__ == "__main__":
     parser.add_argument("-e", "--epochs", type=int, default=None, help="override max_epochs (e.g. a short test)")
     parser.add_argument("-b", "--batch_size", type=int, default=None)
     parser.add_argument("-w", "--work_dir", default=None)
+    parser.add_argument("--load_from", default=None, help="checkpoint to start from (its weights, not the schedule)")
     parser.add_argument("-s", "--synthetic", type=int, default=0,
                         help="add this many synthetic scenes to the train photos (work_dirs/<config>[_web]_synthetic)")
     parser.add_argument("--web", action="store_true",
                         help="add the annotated internet photos (datasets/annotate_*) to train, val and test")
     args = parser.parse_args()
-    train(args.config, args.epochs, args.batch_size, args.work_dir, args.synthetic, args.web)
+    train(args.config, args.epochs, args.batch_size, args.work_dir, args.synthetic, args.web, args.load_from)
