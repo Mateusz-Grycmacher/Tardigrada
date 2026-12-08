@@ -9,6 +9,8 @@ A long run can be split into sessions: a checkpoint is saved after every epoch, 
     python train.py <the same options> --resume    # goes on from the last epoch: weights, optimizer, schedule
 Ctrl+C also works, but loses the epoch in progress.
 """
+import json
+import math
 import shutil
 from argparse import ArgumentParser
 from pathlib import Path
@@ -17,6 +19,8 @@ from mmengine.config import Config
 from mmengine.hooks import Hook
 from mmengine.registry import HOOKS
 from mmengine.runner import Runner
+
+import keypoints_detector.config as kcfg
 
 from keypoints_detector.hrnet.prepare_data import prepare_data
 from keypoints_detector.open_dataset import training as web
@@ -36,7 +40,7 @@ class StopFileHook(Hook):
         stop = Path(runner.work_dir) / STOP_FILE
         if stop.is_file():
             stop.unlink()
-            runner.logger.info(f"{STOP_FILE} file found: training stopped after epoch {runner.epoch}; "
+            runner.logger.info(f"{STOP_FILE} file found: training stopped after epoch {runner.epoch + 1}; "
                                f"continue with train.py <the same options> --resume")
             runner.train_loop.stop_training = True
 
@@ -44,6 +48,26 @@ class StopFileHook(Hook):
 def load_config(config):
     path = Path(config) if str(config).endswith(".py") else HRNET_DIR / "configs" / f"{config}.py"
     return Config.fromfile(str(path)), path.stem
+
+
+@HOOKS.register_module()
+class NanLossHook(Hook):
+    """Ends training with an error when the loss is not finite (NaN, inf) in `patience` iterations in a row: the
+    weights are lost, going on wastes hours (a single one may be an fp16 overflow that AMP skips). The last saved epoch
+    can still be resumed after a fix (e.g. a lower learning rate)."""
+
+    def __init__(self, patience=20):
+        self.patience, self.bad = patience, 0
+
+    def after_train_iter(self, runner, batch_idx, data_batch=None, outputs=None):
+        loss = (outputs or {}).get("loss")
+        if loss is None:
+            return
+        self.bad = 0 if math.isfinite(float(loss)) else self.bad + 1
+        if self.bad >= self.patience:
+            raise RuntimeError(f"loss {float(loss)} in {self.bad} iterations in a row (epoch {runner.epoch + 1}, "
+                               f"iteration {batch_idx + 1}): training stopped (lower the learning rate, clip the "
+                               f"gradients, check the model)")
 
 
 def scale_schedule(cfg, factor):
@@ -71,6 +95,18 @@ def add_datasets(cfg, annotation_files):
                                         pipeline=pipeline)
 
 
+def heter_only(path):
+    """<root>/mmpose/<name>.json -> <root>/mmpose/<name>_heter.json: only the Heterotardigrada (tardigrade_class) and
+    their photos, to be added again to the train set (the real ones are rare: about 4 % of the real objects)."""
+    coco = json.loads(Path(path).read_text())
+    anns = [a for a in coco["annotations"]
+            if kcfg.is_heterotardigrada(kcfg.ANNOTATION_CLASSES[a["tardigrade_class"]])]
+    ids = {a["image_id"] for a in anns}
+    out = Path(path).with_name(f"{Path(path).stem}_heter.json")
+    out.write_text(json.dumps({**coco, "images": [i for i in coco["images"] if i["id"] in ids], "annotations": anns}))
+    return out
+
+
 def run_dir(config, synthetic=0, web_photos=False, work_dir=None):
     """The work dir of a run: hrnet/work_dirs/<config>[_web][_synthetic] unless given."""
     name = load_config(config)[1] + ("_web" if web_photos else "") + ("_synthetic" if synthetic else "")
@@ -87,14 +123,17 @@ def request_stop(config, synthetic=0, web_photos=False, work_dir=None):
 
 
 def train(config, epochs=None, batch_size=None, work_dir=None, synthetic=0, web_photos=False, load_from=None,
-          resume=False):
+          resume=False, heter_repeat=1):
     """synthetic: scenes added to the train photos; web_photos: the annotated internet photos added to train, val
     and test; load_from: a checkpoint to start from (e.g. stage A of the DINOv2 model); resume: go on from the last
-    checkpoint of the work dir (the same options as the first session)."""
+    checkpoint of the work dir (the same options as the first session); heter_repeat: each real Heterotardigrada
+    (dataset_270 and the internet photos, not the synthetic scenes) seen this many times per epoch."""
     prepare_data()
     cfg, _ = load_config(config)
-    extra = ([web.mmpose_annotations("train")] if web_photos else []) + \
-            ([mmpose_annotations(synthetic)] if synthetic else [])
+    real = [Path(cfg.train_dataloader.dataset.data_root) / cfg.train_dataloader.dataset.ann_file] + \
+        ([web.mmpose_annotations("train")] if web_photos else [])
+    extra = real[1:] + ([mmpose_annotations(synthetic)] if synthetic else []) + \
+        [heter_only(path) for path in real] * (heter_repeat - 1)
     if extra:
         add_datasets(cfg, extra)
     if web_photos:  # val and test: dataset_270 + the internet photos, in one dataset (open_dataset/training.py)
@@ -106,7 +145,7 @@ def train(config, epochs=None, batch_size=None, work_dir=None, synthetic=0, web_
     cfg.work_dir = str(run_dir(config, synthetic, web_photos, work_dir))
     (Path(cfg.work_dir) / STOP_FILE).unlink(missing_ok=True)  # a request left from a run that ended on its own
     cfg.default_hooks.checkpoint.interval = 1  # every epoch (the last one kept, and the best), to stop and resume
-    cfg.custom_hooks = list(cfg.get("custom_hooks", [])) + [dict(type="StopFileHook")]
+    cfg.custom_hooks = list(cfg.get("custom_hooks", [])) + [dict(type="StopFileHook"), dict(type="NanLossHook")]
     if resume:
         if not (Path(cfg.work_dir) / "last_checkpoint").is_file():
             raise SystemExit(f"nothing to resume in {cfg.work_dir}")
@@ -143,6 +182,8 @@ if __name__ == "__main__":
                         help="add this many synthetic scenes to the train photos (work_dirs/<config>[_web]_synthetic)")
     parser.add_argument("--web", action="store_true",
                         help="add the annotated internet photos (datasets/annotate_*) to train, val and test")
+    parser.add_argument("--heter_repeat", type=int, default=1,
+                        help="each real Heterotardigrada seen this many times per epoch (rare in the real photos)")
     parser.add_argument("--resume", action="store_true",
                         help="go on from the last epoch of the run of these options (after --stop or an interruption)")
     parser.add_argument("--stop", action="store_true",
@@ -152,4 +193,4 @@ if __name__ == "__main__":
         request_stop(args.config, args.synthetic, args.web, args.work_dir)
     else:
         train(args.config, args.epochs, args.batch_size, args.work_dir, args.synthetic, args.web, args.load_from,
-              args.resume)
+              args.resume, args.heter_repeat)

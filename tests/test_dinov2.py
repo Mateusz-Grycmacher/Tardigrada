@@ -108,3 +108,55 @@ def test_stop_file_ends_the_run_after_the_epoch(tmp_path):
     hrnet_train.StopFileHook().after_train_epoch(runner := SimpleNamespace(
         work_dir=str(tmp_path), epoch=8, logger=MagicMock(), train_loop=SimpleNamespace(stop_training=False)))
     assert not runner.train_loop.stop_training
+
+
+def test_dpt_model_gives_seven_heatmaps_of_128():
+    cfg, model = build("td-hm_dinov2-s14reg-dpt_tardigrade-448x448")
+    assert model.backbone.registers == 4 and model.backbone.out_indices == [2, 5, 8, 11]
+    model.eval()
+    with torch.no_grad():
+        feats = model.extract_feat(torch.zeros(1, 3, 448, 448))
+        heatmaps = model.head.forward(feats)
+    assert [tuple(f.shape) for f in feats] == [(1, 96, 128, 128)]
+    assert tuple(heatmaps.shape) == (1, 7, 128, 128)
+
+
+def test_dpt_frozen_stage_trains_the_neck_and_the_head():
+    _, model = build("td-hm_dinov2-s14reg-dpt-frozen_tardigrade-448x448")
+    trained = {name.split(".")[0] for name, p in model.named_parameters() if p.requires_grad}
+    assert trained == {"neck", "head"}
+
+
+def test_dpt_layer_decay_puts_the_neck_with_the_head():
+    from mmengine.optim import build_optim_wrapper
+    cfg, model = build("td-hm_dinov2-s14reg-dpt_tardigrade-448x448")
+    wrapper = {k: v for k, v in cfg.optim_wrapper.items() if k != "dtype"}  # AMP (and its dtype) needs a GPU
+    groups = build_optim_wrapper(model, dict(wrapper, type="OptimWrapper")).optimizer.param_groups
+    lr = {g["group_name"]: g["lr"] for g in groups}
+    neck = {id(p) for p in model.neck.parameters()}
+    assert all(g["group_name"].startswith("layer_13_") for g in groups if any(id(p) in neck for p in g["params"]))
+    assert lr["layer_13_decay"] == pytest.approx(2.5e-4) and lr["layer_0_decay"] < 2.5e-4 * 0.65 ** 12 * 1.01
+
+
+def test_heter_only_keeps_the_heterotardigrada(tmp_path):
+    import json
+    import keypoints_detector.config as cfg
+    from keypoints_detector.hrnet.train import heter_only
+    heter, eutar = cfg.ANNOTATION_CLASSES.index("heter_ech"), cfg.ANNOTATION_CLASSES.index("eutar_bla")
+    (tmp_path / "mmpose").mkdir()
+    path = tmp_path / "mmpose" / "train.json"
+    path.write_text(json.dumps({"images": [{"id": 1}, {"id": 2}], "categories": [],
+                                "annotations": [{"id": 1, "image_id": 1, "tardigrade_class": heter},
+                                                {"id": 2, "image_id": 2, "tardigrade_class": eutar}]}))
+    out = json.loads(heter_only(path).read_text())
+    assert [a["id"] for a in out["annotations"]] == [1] and [i["id"] for i in out["images"]] == [1]
+
+
+def test_nan_loss_stops_the_run():
+    from types import SimpleNamespace
+    from keypoints_detector.hrnet.train import NanLossHook
+    runner, hook = SimpleNamespace(epoch=0), NanLossHook(patience=3)
+    for i, loss in enumerate([0.5, float("nan"), float("nan"), 0.4, float("nan"), float("nan")]):
+        hook.after_train_iter(runner, i, outputs={"loss": torch.tensor(loss)})  # never 3 in a row
+    with pytest.raises(RuntimeError):
+        hook.after_train_iter(runner, 6, outputs={"loss": torch.tensor(float("inf"))})
