@@ -8,6 +8,9 @@ A long run can be split into sessions: a checkpoint is saved after every epoch, 
     python train.py <the same options> --stop      # (another terminal) ends the run after the current epoch
     python train.py <the same options> --resume    # goes on from the last epoch: weights, optimizer, schedule
 Ctrl+C also works, but loses the epoch in progress.
+
+--patience N ends the run when the val AP has not improved for N validations in a row (early stopping; the best
+checkpoint is kept anyway). After --resume the count starts again.
 """
 import json
 import math
@@ -28,6 +31,7 @@ from synthetic.training import mmpose_annotations
 
 HRNET_DIR = Path(__file__).resolve().parent
 STOP_FILE = "STOP"  # in the work dir: end the run after the current epoch
+EARLY_STOP_MIN_DELTA = 0.001  # a smaller gain of the val AP does not count as an improvement
 
 
 @HOOKS.register_module()
@@ -123,11 +127,12 @@ def request_stop(config, synthetic=0, web_photos=False, work_dir=None):
 
 
 def train(config, epochs=None, batch_size=None, work_dir=None, synthetic=0, web_photos=False, load_from=None,
-          resume=False, heter_repeat=1):
+          resume=False, heter_repeat=1, patience=0):
     """synthetic: scenes added to the train photos; web_photos: the annotated internet photos added to train, val
     and test; load_from: a checkpoint to start from (e.g. stage A of the DINOv2 model); resume: go on from the last
     checkpoint of the work dir (the same options as the first session); heter_repeat: each real Heterotardigrada
-    (dataset_270 and the internet photos, not the synthetic scenes) seen this many times per epoch."""
+    (dataset_270 and the internet photos, not the synthetic scenes) seen this many times per epoch; patience: stop when
+    coco/AP has not improved for this many validations (0: train to the end of the schedule)."""
     prepare_data()
     cfg, _ = load_config(config)
     real = [Path(cfg.train_dataloader.dataset.data_root) / cfg.train_dataloader.dataset.ann_file] + \
@@ -146,6 +151,9 @@ def train(config, epochs=None, batch_size=None, work_dir=None, synthetic=0, web_
     (Path(cfg.work_dir) / STOP_FILE).unlink(missing_ok=True)  # a request left from a run that ended on its own
     cfg.default_hooks.checkpoint.interval = 1  # every epoch (the last one kept, and the best), to stop and resume
     cfg.custom_hooks = list(cfg.get("custom_hooks", [])) + [dict(type="StopFileHook"), dict(type="NanLossHook")]
+    if patience > 0:
+        cfg.custom_hooks.append(dict(type="EarlyStoppingHook", monitor="coco/AP", rule="greater",
+                                     min_delta=EARLY_STOP_MIN_DELTA, patience=patience))
     if resume:
         if not (Path(cfg.work_dir) / "last_checkpoint").is_file():
             raise SystemExit(f"nothing to resume in {cfg.work_dir}")
@@ -184,6 +192,8 @@ if __name__ == "__main__":
                         help="add the annotated internet photos (datasets/annotate_*) to train, val and test")
     parser.add_argument("--heter_repeat", type=int, default=1,
                         help="each real Heterotardigrada seen this many times per epoch (rare in the real photos)")
+    parser.add_argument("--patience", type=int, default=0,
+                        help="stop when the val AP has not improved for this many validations (0: no early stopping)")
     parser.add_argument("--resume", action="store_true",
                         help="go on from the last epoch of the run of these options (after --stop or an interruption)")
     parser.add_argument("--stop", action="store_true",
@@ -193,4 +203,4 @@ if __name__ == "__main__":
         request_stop(args.config, args.synthetic, args.web, args.work_dir)
     else:
         train(args.config, args.epochs, args.batch_size, args.work_dir, args.synthetic, args.web, args.load_from,
-              args.resume, args.heter_repeat)
+              args.resume, args.heter_repeat, args.patience)

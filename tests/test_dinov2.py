@@ -110,6 +110,20 @@ def test_stop_file_ends_the_run_after_the_epoch(tmp_path):
     assert not runner.train_loop.stop_training
 
 
+def test_patience_stops_after_validations_without_gain():
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+    from mmengine.hooks import EarlyStoppingHook
+    from keypoints_detector.hrnet import train as hrnet_train
+    hook = EarlyStoppingHook(monitor="coco/AP", rule="greater", min_delta=hrnet_train.EARLY_STOP_MIN_DELTA,
+                             patience=2)
+    runner = SimpleNamespace(logger=MagicMock(), train_loop=SimpleNamespace(stop_training=False))
+    for ap in (0.60, 0.65, 0.6505, 0.64):  # 0.6505: a gain below min_delta
+        assert not runner.train_loop.stop_training
+        hook.after_val_epoch(runner, {"coco/AP": ap})
+    assert runner.train_loop.stop_training
+
+
 def test_dpt_model_gives_seven_heatmaps_of_128():
     cfg, model = build("td-hm_dinov2-s14reg-dpt_tardigrade-448x448")
     assert model.backbone.registers == 4 and model.backbone.out_indices == [2, 5, 8, 11]
