@@ -3,7 +3,7 @@
 ## The detection finds parts of the body, or misses tardigrades
 
 The models were trained on photos of one stereomicroscope setup. On close-up photos (a higher magnification) or photos of
-another microscope, correct the results in the [Correction](correcting.md) bookmark. With *YOLO26 + HRNet*, keep
+another microscope, correct the results in the [Correction](correcting.md) bookmark. With *YOLO26 + HRNet* or *YOLO26 + DINOv2*, keep
 *Skeleton prior* on.
 
 ## "No scale in …" in the log

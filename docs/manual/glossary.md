@@ -15,4 +15,4 @@ value*, in µm. A *tardigrade* object also has 7 keypoints: 5 along its length (
 | Inference | Processing a photo with the neural networks. |
 | Keypoints | The points of the body shape. |
 | Keypoint estimation | Placing the keypoints in the photo. |
-| Skeleton prior | Choosing the keypoints with the usual geometry of a tardigrade body (YOLO26 + HRNet). |
+| Skeleton prior | Choosing the keypoints with the usual geometry of a tardigrade body (YOLO26 + HRNet, YOLO26 + DINOv2). |

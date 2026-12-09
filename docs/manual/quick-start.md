@@ -12,7 +12,7 @@ scale bar of the microscope with its value, or the scale has to be entered by ha
 3. In **Options** choose the models (the defaults are a good start, see [Models and options](models.md)):
    the detection model, the body curve fit and the scale detection.
 4. Click **1. Detect tardigrades**. The log shows each photo as it is processed; when it reports that the detection
-   finished, the results folder has one `json` file per photo (with *YOLO26 + HRNet* the log first lists the detection
+   finished, the results folder has one `json` file per photo (with *YOLO26 + HRNet* or *YOLO26 + DINOv2* the log first lists the detection
    in every photo, then the keypoints).
 5. Go to the **Correction** bookmark and check the photos: fix what is wrong, as described in
    [Correcting the results](correcting.md). Check at least the scale of every photo: an error of the scale changes the

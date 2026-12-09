@@ -6,8 +6,8 @@
 |---|---|
 | **Photos – Browse…** | The folder with the photos (`png`, `tif`, `jpg`, `jpeg`). |
 | **Results – Browse…** | The folder of the results: the `json` files, `results.csv` and the `report` folder. |
-| **Detection model** | YOLO26m pose, keypoint RCNN or YOLO26 + HRNet; see [Models and options](models.md). |
-| **Skeleton prior** | YOLO26 + HRNet only: the most plausible skeleton; see [Skeleton prior](models.md#skeleton-prior). |
+| **Detection model** | YOLO26m pose, YOLO26 + HRNet or YOLO26 + DINOv2; see [Models and options](models.md). |
+| **Skeleton prior** | YOLO26 + HRNet and YOLO26 + DINOv2 only: the most plausible skeleton; see [Skeleton prior](models.md#skeleton-prior). |
 | **Scale detection** | Scale bar classifier or Contours + rules (older). |
 | **Body curve fit** | Quadratic, Cubic or Linear. |
 | **1. Detect tardigrades** | Finds the tardigrades and the scale in all photos of the folder; one `json` file per photo. |
@@ -60,7 +60,7 @@ The objects of one photo, written by *Detect tardigrades* and changed by the *Co
 | `bbox` | The rectangle, `[x1, y1, x2, y2]` in pixels. |
 | `keypoints` | The 7 keypoints, `[x, y]` in pixels: 1–5 along the body, 6–7 the width. |
 | `score` | The confidence of the model, 0–1 (detections only). |
-| `suspect` | YOLO26 + HRNet with *Skeleton prior*: `true` when the skeleton breaks the usual geometry of a tardigrade. |
+| `suspect` | YOLO26 + HRNet or DINOv2 with *Skeleton prior*: `true` when the skeleton breaks the usual geometry of a tardigrade. |
 
 ### `results.csv`
 
