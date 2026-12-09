@@ -10,7 +10,8 @@ A long run can be split into sessions: a checkpoint is saved after every epoch, 
 Ctrl+C also works, but loses the epoch in progress.
 
 --patience N ends the run when the val AP has not improved for N validations in a row (early stopping; the best
-checkpoint is kept anyway). After --resume the count starts again.
+checkpoint is kept anyway). With a step schedule (HRNet) it starts after the last fall of the learning rate.
+After --resume the count starts again.
 """
 import json
 import math
@@ -19,7 +20,7 @@ from argparse import ArgumentParser
 from pathlib import Path
 
 from mmengine.config import Config
-from mmengine.hooks import Hook
+from mmengine.hooks import EarlyStoppingHook, Hook
 from mmengine.registry import HOOKS
 from mmengine.runner import Runner
 
@@ -47,6 +48,28 @@ class StopFileHook(Hook):
             runner.logger.info(f"{STOP_FILE} file found: training stopped after epoch {runner.epoch + 1}; "
                                f"continue with train.py <the same options> --resume")
             runner.train_loop.stop_training = True
+
+
+@HOOKS.register_module()
+class LateEarlyStoppingHook(EarlyStoppingHook):
+    """EarlyStoppingHook that only counts the validations from epoch `begin` on: with a step schedule (HRNet: the
+    learning rate falls 10x at epochs 170 and 200) the val AP stalls at the constant rate and rises again after the
+    fall, so stopping on the stall would lose that rise."""
+
+    def __init__(self, begin=0, **kwargs):
+        super().__init__(**kwargs)
+        self.begin = begin
+
+    def after_val_epoch(self, runner, metrics):
+        if runner.epoch >= self.begin:  # runner.epoch: the epochs done
+            super().after_val_epoch(runner, metrics)
+
+
+def early_stopping_start(cfg):
+    """The epoch after the last fall of a step schedule (MultiStepLR), 0 for a smooth one (cosine)."""
+    steps = [max(s["milestones"]) for s in cfg.param_scheduler
+             if s.get("type") == "MultiStepLR" and s.get("by_epoch", True)]
+    return max(steps, default=0)
 
 
 def load_config(config):
@@ -151,9 +174,6 @@ def train(config, epochs=None, batch_size=None, work_dir=None, synthetic=0, web_
     (Path(cfg.work_dir) / STOP_FILE).unlink(missing_ok=True)  # a request left from a run that ended on its own
     cfg.default_hooks.checkpoint.interval = 1  # every epoch (the last one kept, and the best), to stop and resume
     cfg.custom_hooks = list(cfg.get("custom_hooks", [])) + [dict(type="StopFileHook"), dict(type="NanLossHook")]
-    if patience > 0:
-        cfg.custom_hooks.append(dict(type="EarlyStoppingHook", monitor="coco/AP", rule="greater",
-                                     min_delta=EARLY_STOP_MIN_DELTA, patience=patience))
     if resume:
         if not (Path(cfg.work_dir) / "last_checkpoint").is_file():
             raise SystemExit(f"nothing to resume in {cfg.work_dir}")
@@ -165,6 +185,9 @@ def train(config, epochs=None, batch_size=None, work_dir=None, synthetic=0, web_
         cfg.train_cfg.val_interval = min(cfg.train_cfg.val_interval, epochs)
     if batch_size:
         cfg.train_dataloader.batch_size = batch_size
+    if patience > 0:  # after scale_schedule: the start follows the scaled milestones
+        cfg.custom_hooks.append(dict(type="LateEarlyStoppingHook", begin=early_stopping_start(cfg), monitor="coco/AP",
+                                     rule="greater", min_delta=EARLY_STOP_MIN_DELTA, patience=patience))
     if load_from and not resume:  # with resume, MMEngine would resume from load_from, not from the last epoch
         cfg.load_from = str(load_from)
     runner = Runner.from_cfg(cfg)
