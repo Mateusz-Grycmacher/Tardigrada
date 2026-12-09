@@ -2,7 +2,7 @@
 ;   python setup.py build
 ;   iscc installer.iss          -> build\TarMass-<version>-setup.exe
 ; It installs for the current user (no administrator rights).
-#define Version "1.0.0" ; as in version.py
+#define Version "1.1.0" ; as in version.py
 #ifndef BuildDir
   #define BuildDir "build\exe.win-amd64-3.12"
 #endif
