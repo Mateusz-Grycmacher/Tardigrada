@@ -13,9 +13,9 @@ def test_frozen_model_paths(monkeypatch, tmp_path):
         frozen = importlib.reload(cfg)
         models = tmp_path / "models"
         assert frozen.FROZEN and frozen.MODELS_DIR == models
-        assert frozen.RCNN_MODEL_PATH == str(models / "keypoints_detector_best.pth")
         assert frozen.YOLO_MODEL_PATH == frozen.ROI_MODEL_PATH == str(models / "yolo26m_pose.pt")
         assert Path(frozen.HRNET_MODEL_PATH).with_suffix(".onnx") == models / "hrnet_best.onnx"
+        assert Path(frozen.DINOV2_MODEL_PATH).with_suffix(".onnx") == models / "dinov2_best.onnx"
     finally:
         monkeypatch.undo()
         importlib.reload(cfg)

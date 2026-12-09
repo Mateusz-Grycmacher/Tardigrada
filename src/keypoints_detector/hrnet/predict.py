@@ -16,9 +16,10 @@ import keypoints_detector.config as cfg
 from keypoints_detector.hrnet.topdown import crop_boxes, flip_back, keypoints_to_image
 
 
-def default_pose_model_path():
-    """The ONNX export without a GPU (or without MMPose), else the MMPose checkpoint, as cfg.inference_model_path."""
-    path = Path(cfg.inference_model_path(cfg.HRNET_MODEL_PATH))
+def default_pose_model_path(model_path=None):
+    """The ONNX export without a GPU (or without MMPose), else the MMPose checkpoint, as cfg.inference_model_path.
+    model_path: the MMPose checkpoint of the keypoint model (default HRNet, cfg.DINOV2_MODEL_PATH for DINOv2)."""
+    path = Path(cfg.inference_model_path(model_path or cfg.HRNET_MODEL_PATH))
     if path.suffix != ".onnx":
         try:
             import mmpose  # noqa: F401

@@ -288,12 +288,12 @@
                    </item>
                    <item>
                     <property name="text">
-                     <string>keypoint RCNN</string>
+                     <string>YOLO26 + HRNet</string>
                     </property>
                    </item>
                    <item>
                     <property name="text">
-                     <string>YOLO26 + HRNet</string>
+                     <string>YOLO26 + DINOv2</string>
                     </property>
                    </item>
                   </widget>

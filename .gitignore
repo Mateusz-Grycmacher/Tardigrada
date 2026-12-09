@@ -31,6 +31,8 @@ src/keypoints_detector/yolo/runs/
 !src/gui/icons.zip
 src/keypoints_detector/hrnet/work_dirs/
 src/keypoints_detector/hrnet/checkpoints/
+src/keypoints_detector/hrnet/checkpoints_v*/
+src/keypoints_detector/dinov2/checkpoints/
 results/
 # the user manual built by mkdocs (mkdocs.yml)
 /build/

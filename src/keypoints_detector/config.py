@@ -15,13 +15,16 @@ YOLO_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/yolo/runs/pose/train/w
 # YOLO + HRNet: the detector of the boxes (the YOLO26-pose model of the app) and the top-down keypoint model
 ROI_MODEL_PATH = YOLO_MODEL_PATH
 HRNET_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/hrnet/checkpoints/hrnet_best.pth")
-# executable built with cx_Freeze (setup.py): the models are in models/ next to it (HRNet only as .onnx)
+# YOLO + DINOv2: the same detector, DINOv2 ViT-S/14 with a DPT neck and a heatmap head as the top-down keypoint model
+DINOV2_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/dinov2/checkpoints/dinov2_best.pth")
+# executable built with cx_Freeze (setup.py): the models are in models/ next to it (the top-down models only as .onnx;
+# Keypoint R-CNN is not part of the app since 1.1.0, kpt_rcnn/ is kept for training and comparisons)
 FROZEN = getattr(sys, "frozen", False)
 MODELS_DIR = Path(sys.executable).parent / "models"
 if FROZEN:
-    RCNN_MODEL_PATH = str(MODELS_DIR / "keypoints_detector_best.pth")
     YOLO_MODEL_PATH = ROI_MODEL_PATH = str(MODELS_DIR / "yolo26m_pose.pt")
     HRNET_MODEL_PATH = str(MODELS_DIR / "hrnet_best.pth")
+    DINOV2_MODEL_PATH = str(MODELS_DIR / "dinov2_best.pth")
 # without a GPU the app runs the .onnx file next to the weights (export_onnx.py) with onnxruntime, when it exists
 USE_ONNX = True
 

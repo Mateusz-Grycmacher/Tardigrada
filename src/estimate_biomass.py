@@ -12,10 +12,9 @@ import pandas as pd
 import ujson
 
 import keypoints_detector.config as cfg
-from keypoints_detector.kpt_rcnn.model import KeypointDetector
-from keypoints_detector.kpt_rcnn.predict import predict as predict_kpt_rcnn
 from keypoints_detector.morphometry import biomass, calc_dimensions, spline_points
-from keypoints_detector.hrnet.predict import TopDownKeypointDetector, predict as predict_yolo_hrnet
+from keypoints_detector.hrnet.predict import TopDownKeypointDetector, default_pose_model_path, \
+    predict as predict_yolo_hrnet
 from keypoints_detector.yolo.predict import load_model as load_yolo, predict as predict_yolo
 from scale_detector.scale_detector import read_scale
 
@@ -102,17 +101,15 @@ def log_error_and_queue(queue, info):
     queue.put(str(info) + "\n")
 
 
-def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None, scale_method="classifier",
+TOP_DOWN = ("yolo_hrnet", "yolo_dinov2")  # YOLO boxes, then a keypoint model in a crop of each box
+
+
+def run_inference(args, queue, stop, model_name="yolo_hrnet", image_scale=None, scale_method="classifier",
                   structured=True):
-    """structured: YOLO26 + HRNet decodes the heatmaps with the skeleton prior (hrnet/topdown.structured_decode)."""
+    """structured: the top-down models decode the heatmaps with the skeleton prior (hrnet/topdown.structured_decode)."""
     images_paths = prepare_paths(args)
 
     inference_params = {
-        "kpt_rcnn": {
-            "model": partial(KeypointDetector, model_path=cfg.inference_model_path(cfg.RCNN_MODEL_PATH), tiling=True),
-            "function": predict_kpt_rcnn
-        },
-
         "yolo": {
             "model": load_yolo,
             "function": predict_yolo
@@ -121,13 +118,19 @@ def run_inference(args, queue, stop, model_name="kpt_rcnn", image_scale=None, sc
         "yolo_hrnet": {
             "model": partial(TopDownKeypointDetector, structured=structured),
             "function": predict_yolo_hrnet
+        },
+
+        "yolo_dinov2": {
+            "model": partial(TopDownKeypointDetector, structured=structured,
+                             pose_model_path=default_pose_model_path(cfg.DINOV2_MODEL_PATH)),
+            "function": predict_yolo_hrnet
         }
     }
 
     model = inference_params[model_name]["model"]()
 
     detections = {}
-    if model_name == "yolo_hrnet":
+    if model_name in TOP_DOWN:
         # two stages: the boxes of all photos first, then the detector leaves the GPU memory for the keypoint model
         for i, img_path in enumerate(images_paths, start=1):
             if stop():
@@ -224,14 +227,14 @@ def run_calc_mass(args, queue, stop, curve_fit_algorithm="quadratic"):
 
 def visualize(args):
     images_paths = prepare_paths(args)
-    model = KeypointDetector(model_path=cfg.inference_model_path(cfg.RCNN_MODEL_PATH))
+    model = TopDownKeypointDetector()
 
     for img_path in images_paths:
         try:
             start = time.time()
             img = cv2.imread(str(img_path), 1)
             image_scale, img = read_scale(img, device="cpu", visualize=True, method="classifier")
-            predicted = predict_kpt_rcnn(model, img)
+            predicted = predict_yolo_hrnet(model, img, model.detect(img))
             results_df, lengths_points = calculate_mass(predicted, image_scale, img_path)
 
             img = predicted["image"]

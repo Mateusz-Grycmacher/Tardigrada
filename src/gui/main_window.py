@@ -49,7 +49,7 @@ class UI(CorrectionTool):
         self.start_msg_thread()
         self.spline_interpolation_algorithm = None
         self.inference_model_name = None
-        self.structured_decoding = True  # YOLO26 + HRNet: the skeleton prior (structuredBox)
+        self.structured_decoding = True  # YOLO26 + HRNet / DINOv2: the skeleton prior (structuredBox)
         self.scale_method = None
 
         self.category_names = OrderedDict({
@@ -64,8 +64,8 @@ class UI(CorrectionTool):
         })
         self.models_names = {
             'YOLO26m pose': 'yolo',
-            'keypoint RCNN': 'kpt_rcnn',
-            'YOLO26 + HRNet': 'yolo_hrnet'
+            'YOLO26 + HRNet': 'yolo_hrnet',
+            'YOLO26 + DINOv2': 'yolo_dinov2'
         }
         self.scale_methods = {
             'Scale bar classifier': 'classifier',
@@ -353,7 +353,8 @@ class UI(CorrectionTool):
 
     def detection_algorithm_change(self, method):
         self.inference_model_name = self.models_names[method]
-        self.structuredBox.setVisible(self.inference_model_name == "yolo_hrnet")  # only HRNet decodes heatmaps
+        # only the top-down models decode heatmaps
+        self.structuredBox.setVisible(self.inference_model_name in ("yolo_hrnet", "yolo_dinov2"))
 
     def structured_decoding_change(self, checked):
         """Connected to the skeleton prior check box"""

@@ -40,7 +40,7 @@ def window():
 def test_models(window):
     w, *_ = window
     names = [w.detectionComboBox.itemText(i) for i in range(w.detectionComboBox.count())]
-    assert [w.models_names[n] for n in names] == ["yolo", "kpt_rcnn", "yolo_hrnet"]
+    assert [w.models_names[n] for n in names] == ["yolo", "yolo_hrnet", "yolo_dinov2"]
 
 
 def test_nothing_to_save_before_an_image_is_opened(window):
@@ -221,11 +221,11 @@ def test_logo_in_the_menu_bar(window):
     assert w.menuBar().cornerWidget(Qt.TopLeftCorner) is w.logo and not w.logo.pixmap().isNull()
 
 
-def test_skeleton_prior_box_only_for_hrnet_and_passed_to_the_inference(window, monkeypatch):
+def test_skeleton_prior_box_only_for_top_down_models_and_passed_to_the_inference(window, monkeypatch):
     w, run_gui_app, _ = window
     for name, model in w.models_names.items():
         w.detectionComboBox.setCurrentText(name)
-        assert w.structuredBox.isHidden() == (model != "yolo_hrnet")
+        assert w.structuredBox.isHidden() == (model not in ("yolo_hrnet", "yolo_dinov2"))
     w.detectionComboBox.setCurrentText("YOLO26 + HRNet")
     assert w.structuredBox.isChecked() and w.structured_decoding
     calls = []

@@ -1,6 +1,6 @@
 """Standalone executable of the app (cx_Freeze 7): python setup.py build -> build/exe.<platform>/TarMass.
-The trained models found at the config.py paths are copied to models/ next to the executable (HRNet only as
-ONNX, MMPose is not included), together with the EasyOCR models of the scale detector (~/.EasyOCR/model), and the user
+The trained models found at the config.py paths are copied to models/ next to the executable (HRNet and DINOv2 only
+as ONNX, MMPose is not included), together with the EasyOCR models of the scale detector (~/.EasyOCR/model), and the user
 manual built by mkdocs (mkdocs build in the repository, build/manual) to manual/."""
 import shutil
 import sys
@@ -30,13 +30,13 @@ if not (MANUAL / "index.html").is_file():
 def model_files():
     """(source, models/<name>) of the weights and ONNX exports that exist"""
     files = []
-    for path, name in ((cfg.RCNN_MODEL_PATH, "keypoints_detector_best"), (cfg.YOLO_MODEL_PATH, "yolo26m_pose")):
-        for source in (Path(path), Path(path).with_suffix(".onnx")):
-            if source.is_file():
-                files.append((str(source), f"models/{name}{source.suffix}"))
-    hrnet_onnx = Path(cfg.HRNET_MODEL_PATH).with_suffix(".onnx")
-    if hrnet_onnx.is_file():
-        files.append((str(hrnet_onnx), "models/hrnet_best.onnx"))
+    for source in (Path(cfg.YOLO_MODEL_PATH), Path(cfg.YOLO_MODEL_PATH).with_suffix(".onnx")):
+        if source.is_file():
+            files.append((str(source), f"models/yolo26m_pose{source.suffix}"))
+    for path, name in ((cfg.HRNET_MODEL_PATH, "hrnet_best"), (cfg.DINOV2_MODEL_PATH, "dinov2_best")):
+        onnx_path = Path(path).with_suffix(".onnx")
+        if onnx_path.is_file():
+            files.append((str(onnx_path), f"models/{name}.onnx"))
 
     ocr_dir = Path.home() / ".EasyOCR" / "model"
     for name in ("craft_mlt_25k.pth", "english_g2.pth"):
@@ -44,7 +44,7 @@ def model_files():
             files.append((str(ocr_dir / name), f"models/easyocr/{name}"))
         else:
             print(f"[Warning] {ocr_dir / name} not found: run the app once to download the OCR models")
-    for name in ("keypoints_detector_best", "yolo26m_pose", "hrnet_best"):
+    for name in ("yolo26m_pose", "hrnet_best", "dinov2_best"):
         if not any(Path(target).stem == name for _, target in files):
             print(f"[Warning] no {name} model: that approach will not work in the executable")
     return files
