@@ -120,8 +120,8 @@ def test_resume_ignores_the_pretrained_weights_of_the_config(tmp_path, monkeypat
     hrnet_train.train("td-hm_hrnet-w32_tardigrade-256x256", work_dir=tmp_path, resume=True, patience=3)
     cfg = runner.from_cfg.call_args.args[0]
     assert cfg.resume and cfg.load_from is None  # the config's AP-10K weights would be resumed instead of the run
-    assert any(h["type"] == "LateEarlyStoppingHook" and h["patience"] == 3 and h["begin"] == 200
-               for h in cfg.custom_hooks)  # after the last fall of the HRNet learning rate (epochs 170, 200)
+    assert any(h["type"] == "LateEarlyStoppingHook" and h["patience"] == 3 and h["begin"] == 0
+               for h in cfg.custom_hooks)  # a cosine schedule: from the start
 
 
 def test_patience_stops_after_validations_without_gain():
@@ -143,8 +143,10 @@ def test_early_stopping_waits_for_the_last_step_of_the_schedule():
     from unittest.mock import MagicMock
     from keypoints_detector.hrnet import train as hrnet_train
     hrnet, _ = hrnet_train.load_config("td-hm_hrnet-w32_tardigrade-256x256")
-    dino, _ = hrnet_train.load_config("td-hm_dinov2-s14reg-dpt_tardigrade-448x448")
-    assert hrnet_train.early_stopping_start(hrnet) == 200 and hrnet_train.early_stopping_start(dino) == 0
+    assert hrnet_train.early_stopping_start(hrnet) == 0  # cosine
+    hrnet.param_scheduler[1] = dict(type="MultiStepLR", begin=0, end=210, milestones=[170, 200], gamma=0.1,
+                                    by_epoch=True)  # the MMPose step schedule
+    assert hrnet_train.early_stopping_start(hrnet) == 200
     hrnet_train.scale_schedule(hrnet, 100 / 210)
     assert hrnet_train.early_stopping_start(hrnet) == 95
     hook = hrnet_train.LateEarlyStoppingHook(begin=200, monitor="coco/AP", rule="greater", min_delta=0.001, patience=1)

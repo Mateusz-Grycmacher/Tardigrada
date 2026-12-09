@@ -6,11 +6,14 @@ input_size = (256, 256)
 data_root = "{{fileDirname}}/../../datasets/dataset_270/"
 metainfo = dict(from_file="{{fileDirname}}/../tardigrade.py")
 
-train_cfg = dict(max_epochs=210, val_interval=10)
+# A cosine over 100 epochs instead of the MMPose steps (210 epochs, x0.1 at 170 and 200): with the steps the val AP
+# peaked at the constant learning rate (epoch 130 on dataset_270, 30 with the internet photos and the synthetic
+# scenes) and the falls came after the model had overfitted; a cosine lowers the rate before that, in half the time.
+train_cfg = dict(max_epochs=100, val_interval=5)
 optim_wrapper = dict(type="AmpOptimWrapper", optimizer=dict(type="Adam", lr=5e-4))
 param_scheduler = [
     dict(type="LinearLR", begin=0, end=500, start_factor=0.001, by_epoch=False),  # warm-up
-    dict(type="MultiStepLR", begin=0, end=210, milestones=[170, 200], gamma=0.1, by_epoch=True),
+    dict(type="CosineAnnealingLR", begin=0, end=100, T_max=100, eta_min=1e-6, by_epoch=True),
 ]
 default_hooks = dict(checkpoint=dict(save_best="coco/AP", rule="greater", max_keep_ckpts=1))
 
