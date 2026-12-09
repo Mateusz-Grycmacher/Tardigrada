@@ -9,7 +9,8 @@ memory of one does not count for the next.
 
 Reported: model loading time, time per photo after a warm-up (mean, median; YOLO + HRNet also per stage:
 detection, keypoints), peak GPU memory of PyTorch (ONNX Runtime on the GPU is not counted), peak memory of the
-process, number of objects found per photo."""
+process, number of objects found per photo, and the time and the objects of each photo (the time against the number
+of tardigrades, plot_tradeoff.py)."""
 import json
 import os
 import subprocess
@@ -97,6 +98,7 @@ def run_single(approach, backend, images, threads, model_paths=None):
         objects.append(len(out.get("boxes", out.get("bboxes", []))))
 
     result = {"load_s": load_s, "mean_s": float(np.mean(times)), "median_s": float(np.median(times)),
+              "per_photo": [[n, t] for n, t in zip(objects, times)],  # (objects found, s): time against the count
               "objects_per_photo": float(np.mean(objects)),
               "gpu_memory_gb": torch.cuda.max_memory_allocated() / 2 ** 30 if backend == "gpu" else None,
               "process_memory_gb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2 ** 20,
