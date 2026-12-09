@@ -158,6 +158,7 @@ def train(config, epochs=None, batch_size=None, work_dir=None, synthetic=0, web_
         if not (Path(cfg.work_dir) / "last_checkpoint").is_file():
             raise SystemExit(f"nothing to resume in {cfg.work_dir}")
         cfg.resume = True
+        cfg.load_from = None  # else MMEngine resumes from the config's pretrained weights (HRNet: AP-10K), not the run
     if epochs:
         scale_schedule(cfg, epochs / cfg.train_cfg.max_epochs)
         cfg.train_cfg.max_epochs = epochs

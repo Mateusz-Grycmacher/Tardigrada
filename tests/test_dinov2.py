@@ -110,6 +110,19 @@ def test_stop_file_ends_the_run_after_the_epoch(tmp_path):
     assert not runner.train_loop.stop_training
 
 
+def test_resume_ignores_the_pretrained_weights_of_the_config(tmp_path, monkeypatch):
+    from unittest.mock import MagicMock
+    from keypoints_detector.hrnet import train as hrnet_train
+    (tmp_path / "last_checkpoint").write_text(str(tmp_path / "epoch_16.pth"))
+    runner = MagicMock()
+    monkeypatch.setattr(hrnet_train, "prepare_data", lambda: None)
+    monkeypatch.setattr(hrnet_train, "Runner", runner)
+    hrnet_train.train("td-hm_hrnet-w32_tardigrade-256x256", work_dir=tmp_path, resume=True, patience=3)
+    cfg = runner.from_cfg.call_args.args[0]
+    assert cfg.resume and cfg.load_from is None  # the config's AP-10K weights would be resumed instead of the run
+    assert any(h["type"] == "EarlyStoppingHook" and h["patience"] == 3 for h in cfg.custom_hooks)
+
+
 def test_patience_stops_after_validations_without_gain():
     from types import SimpleNamespace
     from unittest.mock import MagicMock
