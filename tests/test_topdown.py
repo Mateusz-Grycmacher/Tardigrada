@@ -25,7 +25,7 @@ def test_udp_warp_maps_the_crop_corners():
 
 def test_decode_sub_pixel():
     heatmaps = np.stack([gaussian((64, 64), 20.3, 30.7)] * 7)
-    keypoints, scores = decode_heatmaps(heatmaps, separate_pairs=False)
+    keypoints, scores, _ = decode_heatmaps(heatmaps, separate_pairs=False)
     assert keypoints[0] == pytest.approx([20.3, 30.7], abs=0.15) and scores[0] > 0.8
 
 
@@ -36,8 +36,8 @@ def test_axis_pair_on_the_same_end_is_separated():
     heatmaps[4] = gaussian((64, 64), 10, 32) * 0.9 + 0.85 * gaussian((64, 64), 54, 32)
     for k in (1, 2, 3, 5, 6):
         heatmaps[k] = gaussian((64, 64), 20 + 5 * k, 32)
-    same, _ = decode_heatmaps(heatmaps.copy(), separate_pairs=False)
-    separated, _ = decode_heatmaps(heatmaps.copy(), separate_pairs=True)
+    same, _, _ = decode_heatmaps(heatmaps.copy(), separate_pairs=False)
+    separated, _, _ = decode_heatmaps(heatmaps.copy(), separate_pairs=True)
     assert np.linalg.norm(same[0] - same[4]) < 1
     assert separated[0] == pytest.approx([10, 32], abs=0.5) and separated[4] == pytest.approx([54, 32], abs=0.5)
 
@@ -49,10 +49,54 @@ def test_keypoints_back_to_the_image():
                       [510.0, 285.0], [512.0, 318.0]])
     in_heatmap = (truth - (center - scale / 2)) / scale * (hm - 1)
     heatmaps = np.stack([gaussian((hm, hm), x, y) for x, y in in_heatmap])[None]
-    keypoints, _ = keypoints_to_image(heatmaps, center[None], scale[None])
+    keypoints, _, _ = keypoints_to_image(heatmaps, center[None], scale[None])
     assert keypoints[0] == pytest.approx(truth, abs=0.5)
 
 
 def test_flip_back_twice_is_identity():
     heatmaps = np.random.default_rng(0).random((2, 7, 8, 8)).astype(np.float32)
     assert np.array_equal(flip_back(flip_back(heatmaps)), heatmaps)
+
+
+def skeleton_heatmaps(points, size=64, sigma=1.5, strength=None):
+    """Heatmaps (7, size, size) with one Gaussian peak per keypoint, at points (7, 2)."""
+    yy, xx = np.mgrid[:size, :size]
+    maps = np.zeros((7, size, size), dtype=np.float32)
+    for k, (x, y) in enumerate(points):
+        maps[k] = np.exp(-((xx - x) ** 2 + (yy - y) ** 2) / (2 * sigma ** 2))
+    return maps
+
+
+# point 6 on the side of the annotations (topdown.PRIOR["side_6"]): above the axis that runs to the right
+SKELETON = np.array([[10, 32], [20, 32], [30, 32], [40, 32], [56, 32], [42, 26], [42, 38]], dtype=np.float32)
+
+
+def test_structured_decoding_keeps_a_good_skeleton():
+    from keypoints_detector.hrnet.topdown import geometry_cost
+    assert geometry_cost(SKELETON) < 21
+    keypoints, _, suspect = decode_heatmaps(skeleton_heatmaps(SKELETON), structured=True)
+    assert np.abs(keypoints - SKELETON).max() < 1 and not suspect
+
+
+def test_structured_decoding_takes_the_weaker_peak_that_fits_the_skeleton():
+    maps = skeleton_heatmaps(SKELETON)
+    wrong = skeleton_heatmaps(np.array([[56, 32]] * 7, dtype=np.float32))[1]  # point 2 also at the tail, stronger
+    maps[1] = np.maximum(0.6 * maps[1], wrong)
+    plain, _, _ = decode_heatmaps(maps.copy(), separate_pairs=False)
+    structured, _, _ = decode_heatmaps(maps.copy(), structured=True)
+    assert np.abs(plain[1] - [56, 32]).max() < 1 and np.abs(structured[1] - SKELETON[1]).max() < 1
+
+
+def test_structured_decoding_puts_the_width_points_on_their_sides():
+    maps = skeleton_heatmaps(SKELETON)
+    maps[[5, 6]] = maps[[6, 5]]  # both width points on the wrong side
+    structured, _, _ = decode_heatmaps(maps, structured=True)
+    assert np.abs(structured[5:] - SKELETON[5:]).max() < 1
+
+
+def test_structured_decoding_stays_in_the_box():
+    maps = skeleton_heatmaps(SKELETON)
+    maps[3] = skeleton_heatmaps(np.array([[60, 60]] * 7, dtype=np.float32))[3]  # point 4 only outside the box
+    box = np.array([8, 24, 58, 40], dtype=np.float32)
+    keypoints, _, _ = decode_heatmaps(maps, structured=True, box=box)
+    assert (keypoints >= box[:2] - 2).all() and (keypoints <= box[2:] + 2).all()

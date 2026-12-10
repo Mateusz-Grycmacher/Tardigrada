@@ -16,9 +16,10 @@ import keypoints_detector.config as cfg
 from keypoints_detector.hrnet.topdown import crop_boxes, flip_back, keypoints_to_image
 
 
-def default_pose_model_path():
-    """The ONNX export without a GPU (or without MMPose), else the MMPose checkpoint, as cfg.inference_model_path."""
-    path = Path(cfg.inference_model_path(cfg.HRNET_MODEL_PATH))
+def default_pose_model_path(model_path=None):
+    """The ONNX export without a GPU (or without MMPose), else the MMPose checkpoint, as cfg.inference_model_path.
+    model_path: the MMPose checkpoint of the keypoint model (default HRNet, cfg.DINOV2_MODEL_PATH for DINOv2)."""
+    path = Path(cfg.inference_model_path(model_path or cfg.HRNET_MODEL_PATH))
     if path.suffix != ".onnx":
         try:
             import mmpose  # noqa: F401
@@ -29,12 +30,14 @@ def default_pose_model_path():
 
 class TopDownKeypointDetector:
     def __init__(self, roi_model_path=cfg.ROI_MODEL_PATH, pose_model_path=None, device=cfg.DEVICE,
-                 flip_test=True, batch_size=32, conf=cfg.YOLO_CONF_THRESH, separate_pairs=True):
+                 flip_test=True, batch_size=32, conf=cfg.YOLO_CONF_THRESH, separate_pairs=True, structured=True):
         self.roi_model_path = str(roi_model_path)
         self.pose_model_path = str(pose_model_path or default_pose_model_path())
         self.device = device
         self.flip_test = flip_test
         self.separate_pairs = separate_pairs  # topdown.separate_axis_pairs
+        self.structured = structured  # topdown.structured_decode: the skeleton prior, within the box
+        self.last_suspect = np.zeros(0, dtype=bool)  # skeletons of the last keypoints() call that break the geometry
         self.batch_size = batch_size
         self.conf = conf
         self.roi_model = None
@@ -55,10 +58,11 @@ class TopDownKeypointDetector:
             torch.cuda.empty_cache()
 
     def detect(self, img, conf=None):
+        from keypoints_detector.yolo.predict import annotation_labels
         result = self.load_roi_model()(img, conf=self.conf if conf is None else conf,
                                        max_det=cfg.DETECTIONS_PER_IMG, verbose=False)[0]
         return {"boxes": result.boxes.xyxy.cpu().numpy(),
-                "labels": result.boxes.cls.cpu().numpy().astype(int) + 1,  # YOLO doesn't have a background class
+                "labels": annotation_labels(result),  # indices of cfg.ANNOTATION_CLASSES
                 "scores": result.boxes.conf.cpu().numpy()}
 
     # stage 2: keypoints
@@ -114,14 +118,18 @@ class TopDownKeypointDetector:
         """Keypoints (N, 7, 2) and their scores (N, 7) of the boxes (N, 4, xyxy) of one photo (BGR)."""
         self.load_pose_model()
         if len(boxes) == 0:
+            self.last_suspect = np.zeros(0, dtype=bool)
             return np.zeros((0, cfg.KEYPOINTS, 2), dtype=np.float32), np.zeros((0, cfg.KEYPOINTS), dtype=np.float32)
         crops, centers, scales = crop_boxes(img, boxes, self.input_size, self.padding)
-        return keypoints_to_image(self.heatmaps(crops), centers, scales, self.separate_pairs)
+        keypoints, scores, self.last_suspect = keypoints_to_image(self.heatmaps(crops), centers, scales,
+                                                                  self.separate_pairs, self.structured, boxes)
+        return keypoints, scores
 
     def __call__(self, img, conf=None):
         """Both stages on one photo (both models stay loaded)."""
         detected = self.detect(img, conf)
         detected["keypoints"], detected["keypoints_scores"] = self.keypoints(img, detected["boxes"])
+        detected["suspect"] = self.last_suspect
         return detected
 
     def predict_paths(self, paths, conf=None):
@@ -132,6 +140,7 @@ class TopDownKeypointDetector:
         for path, detected in zip(paths, detections):
             img = cv2.imread(str(path))
             detected["keypoints"], detected["keypoints_scores"] = self.keypoints(img, detected["boxes"])
+            detected["suspect"] = self.last_suspect
             yield path, img, detected
 
 
@@ -140,7 +149,7 @@ def draw(img, predicted):
     for i, (label, box, points) in enumerate(zip(predicted["labels"], predicted["boxes"], predicted["keypoints"])):
         x1, y1, x2, y2 = box.astype(int)
         img = cv2.rectangle(img, (x1, y1), (x2, y2), (0, 0, 255), 2)
-        img = cv2.putText(img, f"{cfg.INSTANCE_CATEGORY_NAMES[label]}{i}", (x1, y1), cv2.FONT_HERSHEY_SIMPLEX,
+        img = cv2.putText(img, f"{cfg.ANNOTATION_CLASSES[label]}{i}", (x1, y1), cv2.FONT_HERSHEY_SIMPLEX,
                           fontScale=0.7, color=(255, 0, 0), thickness=2)
         for j, (x, y) in enumerate(points):
             color = (0, 255, 0) if j in (0, cfg.KEYPOINTS - 3) else (255, 0, 255)
@@ -157,9 +166,11 @@ def predict(model, img, detected=None):
         predicted = dict(detected)
         if "keypoints" not in predicted:
             predicted["keypoints"], predicted["keypoints_scores"] = model.keypoints(img, predicted["boxes"])
+            predicted["suspect"] = model.last_suspect
     return {"image": draw(img, predicted),
             "keypoints": predicted["keypoints"],
             "bboxes": predicted["boxes"],
             "labels": predicted["labels"].astype(np.int8),
             "scores": predicted["scores"],
-            "kpt_scores": predicted["keypoints_scores"]}
+            "kpt_scores": predicted["keypoints_scores"],
+            "suspect": predicted.get("suspect", np.zeros(len(predicted["boxes"]), dtype=bool))}

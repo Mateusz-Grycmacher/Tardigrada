@@ -4,7 +4,8 @@ wrong separately: detection (class-agnostic), classification of the detected obj
 does (morphometry.py), and the number of objects per image; for all objects and per object size and crowding.
 
 predictions / targets: one dict per image with "boxes" (N, 4) xyxy, "labels" (N,) as in
-cfg.INSTANCE_CATEGORY_NAMES (0 is the background), "keypoints" (N, K, >=2) and, for predictions, "scores" (N,).
+cfg.INSTANCE_CATEGORY_NAMES (the classes the models learn, eutar / heter; 0 is the background; the labels of the app
+and of the annotations are converted with cfg.to_training_labels), "keypoints" (N, K, >=2) and, for predictions, "scores" (N,).
 Torch tensors or numpy arrays. All results are flat scalars or lists, so they can go to TensorBoard."""
 import contextlib
 import io
@@ -52,7 +53,7 @@ def coco_targets(image_names, annotation_file=cfg.ANNOTATION_FILE_PATH):
         anns = annotations[ids[name]]
         boxes = np.asarray([a["bbox"] for a in anns], dtype=np.float64).reshape(-1, 4)
         boxes[:, 2:] += boxes[:, :2]
-        targets.append({"boxes": boxes, "labels": np.asarray([a["category_id"] for a in anns], dtype=int),
+        targets.append({"boxes": boxes, "labels": cfg.to_training_labels([a["category_id"] for a in anns]).astype(int),
                         "keypoints": np.asarray([a["keypoints"] for a in anns], dtype=np.float64)
                         .reshape(len(anns), cfg.KEYPOINTS, 3)})
     return targets
@@ -264,12 +265,14 @@ def operating_point_metrics(objects, false_detections, counts, group=None):
     return results
 
 
-def evaluate(predictions, targets, score_thresh, iou_thresh=0.5, spline_method="quadratic"):
+def evaluate(predictions, targets, score_thresh, iou_thresh=0.5, spline_method="quadratic", return_objects=False):
     """All metrics for all objects (no suffix) and for each group of GROUPS (suffix _small, ..., _overlapping).
     Box AP over the whole precision-recall curve (all objects and the size groups), everything else at the
     operating point of the app (scores >= score_thresh). Detections are matched to objects once, on the whole photo.
     Length, width and biomass are computed as in the app (spline_method as its curve fit algorithm), with the true
-    class, to keep the geometry apart from the classification."""
+    class, to keep the geometry apart from the classification. return_objects: also the values of each object
+    (found, classes, sizes...), with the annotation class of a target's "fine_labels" (indices of
+    cfg.ANNOTATION_CLASSES; -1 without them), for the metrics per annotation class (evaluate_sets.py)."""
     predictions = [to_numpy(p) for p in predictions]
     targets = [to_numpy(t) for t in targets]
     results = {}
@@ -278,7 +281,7 @@ def evaluate(predictions, targets, score_thresh, iou_thresh=0.5, spline_method="
     for size, ap, ap50 in zip(SIZE_BINS, ap_per_size, ap50_per_size):
         results[f"det_ap_{size}"], results[f"det_ap50_{size}"] = ap, ap50
 
-    n_classes, heter = len(CLASS_NAMES), cfg.INSTANCE_CATEGORY_NAMES.index("heter_ech")
+    n_classes, heter = len(CLASS_NAMES), cfg.INSTANCE_CATEGORY_NAMES.index("heter")
     per_object = defaultdict(list)
     false_size, false_crowd = [], []
     counts = {"pred": [], "true": []}  # per photo: (classes, groups + all)
@@ -319,7 +322,9 @@ def evaluate(predictions, targets, score_thresh, iou_thresh=0.5, spline_method="
                  values["width_position"][t]) = width_point_errors(true_kpts[i], pred_kpts[i], true_splines[i],
                                                                    true_length[i])
                 values["axis_order"][t] = axis_order(true_splines[i], pred_kpts[i])
+        fine = np.asarray(target.get("fine_labels", np.full(n, -1)), dtype=int)
         for key, value in (("size", size), ("crowd", crowd), ("found", found), ("true_label", true_labels),
+                           ("fine_label", fine),
                            ("pred_label", pred_label), ("kpt_err", kpt_err), ("kpt_err_norm", kpt_err_norm),
                            *values.items()):
             per_object[key].append(value)
@@ -348,7 +353,7 @@ def evaluate(predictions, targets, score_thresh, iou_thresh=0.5, spline_method="
     for group in GROUPS:
         results.update({f"{key}_{group}": val for key, val in
                         operating_point_metrics(objects, false_detections, counts, group).items()})
-    return results
+    return (results, objects) if return_objects else results
 
 
 def report(results):

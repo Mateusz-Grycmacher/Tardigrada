@@ -7,7 +7,6 @@ test: test.txt
 kpt_shape: [7, 3]
 flip_idx: [0, 1, 2, 3, 4, 6, 5]  # a flip (horizontal or vertical) swaps the width points (right, left)
 
-names:
-  0: 'eutar_bla'
-  1: 'heter_ech'
-  2: 'eutar_tra'
+names:  # the classes the models learn (train.py sets them from config.py: the prefix of the annotation classes)
+  0: 'eutar'
+  1: 'heter'

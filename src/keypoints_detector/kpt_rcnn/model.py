@@ -181,18 +181,23 @@ class KeypointDetector:
             from keypoints_detector.onnx_utils import cpu_session
             session = cpu_session(self.model_path)
             self.onnx_metadata = session.get_modelmeta().custom_metadata_map
+            # exports before the 2 classes have no class names
+            self.class_names = self.onnx_metadata.get("class_names", ",".join(cfg.LEGACY_MODEL_CLASSES)).split(",")
             for name in ("rpn_score_thresh", "box_nms_thresh"):  # fixed in the graph
                 if abs(float(self.onnx_metadata[name]) - getattr(self, name)) > 1e-6:
                     logging.warning(f"{name}={getattr(self, name)} is ignored, the ONNX model was exported with "
                                     f"{name}={self.onnx_metadata[name]}")
             return session
 
-        model = keypoint_detector(box_nms_thresh=self.box_nms_thresh,
+        checkpoint = load_checkpoint(self.model_path, map_location=self.device)["model"]
+        num_classes = checkpoint["roi_heads.box_predictor.cls_score.weight"].shape[0]
+        self.class_names = cfg.model_class_names(num_classes)  # the old weights have 3 classes and the background
+        model = keypoint_detector(num_classes=num_classes,
+                                  box_nms_thresh=self.box_nms_thresh,
                                   rpn_score_thresh=self.rpn_score_thresh,
                                   box_score_thresh=self._box_score_thresh,
                                   pretrained=False)
 
-        checkpoint = load_checkpoint(self.model_path, map_location=self.device)["model"]
         model.load_state_dict(checkpoint)
         model.eval().to(self.device)
 

@@ -288,14 +288,27 @@
                    </item>
                    <item>
                     <property name="text">
-                     <string>keypoint RCNN</string>
+                     <string>YOLO26 + HRNet</string>
                     </property>
                    </item>
                    <item>
                     <property name="text">
-                     <string>YOLO26 + HRNet</string>
+                     <string>YOLO26 + DINOv2</string>
                     </property>
                    </item>
+                  </widget>
+                 </item>
+                 <item>
+                  <widget class="QCheckBox" name="structuredBox">
+                   <property name="text">
+                    <string>Skeleton prior</string>
+                   </property>
+                   <property name="toolTip">
+                    <string>Structured decoding: the keypoints are chosen as the most plausible skeleton among the peaks of the heatmaps (fewer mixed-up axes on other microscopes). Off: the maximum of each heatmap.</string>
+                   </property>
+                   <property name="checked">
+                    <bool>true</bool>
+                   </property>
                   </widget>
                  </item>
                  <item>
@@ -734,6 +747,13 @@
             </widget>
            </item>
            <item>
+            <widget class="QComboBox" name="colourComboBox">
+             <property name="toolTip">
+              <string>Colours of the classes (boxes, labels and keypoints); each is also drawn in black or white</string>
+             </property>
+            </widget>
+           </item>
+           <item>
             <spacer name="toolsSpacer">
              <property name="orientation">
               <enum>Qt::Horizontal</enum>
@@ -743,7 +763,7 @@
              </property>
              <property name="sizeHint" stdset="0">
               <size>
-               <width>10</width>
+               <width>0</width>
                <height>0</height>
               </size>
              </property>
@@ -752,7 +772,10 @@
            <item>
             <widget class="QCheckBox" name="autosaveBox">
              <property name="text">
-              <string>Save automatically</string>
+              <string>Autosave</string>
+             </property>
+             <property name="toolTip">
+              <string>Save the changes when another photo is opened</string>
              </property>
             </widget>
            </item>

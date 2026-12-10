@@ -80,7 +80,8 @@ def export(model_path=cfg.RCNN_MODEL_PATH, box_score_thresh=cfg.BOX_SCORE_THRESH
 
     model = onnx.load(str(onnx_path))
     metadata = {"box_score_thresh": box_score_thresh, "rpn_score_thresh": detector.rpn_score_thresh,
-                "box_nms_thresh": detector.box_nms_thresh, "min_size": cfg.MIN_SIZE, "max_size": cfg.MAX_SIZE}
+                "box_nms_thresh": detector.box_nms_thresh, "min_size": cfg.MIN_SIZE, "max_size": cfg.MAX_SIZE,
+                "class_names": ",".join(detector.class_names)}
     for key, value in metadata.items():
         model.metadata_props.add(key=key, value=str(value))
     onnx.save(model, str(onnx_path))

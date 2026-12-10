@@ -7,8 +7,9 @@ from queue import Queue
 from threading import Thread
 
 from PyQt5 import QtGui, uic
-from PyQt5.QtCore import QSize, QUrl, pyqtSignal
-from PyQt5.QtWidgets import QApplication, QFileDialog, QLabel, QMessageBox, QProgressBar, QTextEdit
+from PyQt5.QtCore import QSize, QStandardPaths, Qt, pyqtSignal
+from PyQt5.QtWidgets import (QApplication, QComboBox, QFileDialog, QLabel, QMessageBox, QProgressBar, QShortcut,
+                             QTextEdit)
 from gui import theme
 from gui.correction_tool import CorrectionTool
 from gui.help_window import HelpWindow
@@ -33,7 +34,7 @@ class UI(CorrectionTool):
         self.textbox = self.findChild(QTextEdit, "textEdit")
         self.cursor = self.textbox.textCursor()
         self.graphicsView.viewport().installEventFilter(self)
-        self.help_window = HelpWindow(str(self.find_file_dir("docs/user_manual.pdf")))
+        self.help_window = HelpWindow(Path.cwd().parent)
         self.icon_path = Path(self.find_file_dir("src/gui/icons").parent / "icons/tarmass_icon.png")
         self.auto_save = False
         self.stop_flag = True
@@ -48,18 +49,23 @@ class UI(CorrectionTool):
         self.start_msg_thread()
         self.spline_interpolation_algorithm = None
         self.inference_model_name = None
+        self.structured_decoding = True  # YOLO26 + HRNet / DINOv2: the skeleton prior (structuredBox)
         self.scale_method = None
 
         self.category_names = OrderedDict({
             'Eutardigrada black': 'eutar_bla',
             'Heterotardigrada Echiniscus': 'heter_ech',
             'Eutardigrada translucent': 'eutar_tra',
+            'Heterotardigrada aquatic': 'heter_aquatic',
+            'Heterotardigrada other': 'heter_other',
+            'Eutardigrada': 'eutar',  # the classes of the models trained on 2 classes
+            'Heterotardigrada': 'heter',
             'Scale': 'scale'
         })
         self.models_names = {
             'YOLO26m pose': 'yolo',
-            'keypoint RCNN': 'kpt_rcnn',
-            'YOLO26 + HRNet': 'yolo_hrnet'
+            'YOLO26 + HRNet': 'yolo_hrnet',
+            'YOLO26 + DINOv2': 'yolo_dinov2'
         }
         self.scale_methods = {
             'Scale bar classifier': 'classifier',
@@ -109,13 +115,27 @@ class UI(CorrectionTool):
         for widget in (self.status_label, self.progress_bar, self.progress_label):
             self.statusbar.addWidget(widget)
         self.statusbar.setContentsMargins(12, 0, 12, 0)
-        self.legend = QLabel("&nbsp;&nbsp;&nbsp;".join(
-            f'<span style="color:{theme.CLASS_COLOURS[label]}">&#9632;</span> {name}'
-            for name, label in self.category_names.items()))
+        self.legend = QLabel()
+        self.palette_shown("Bright")
         self.statusbar.addPermanentWidget(self.legend)
         self.legend.setVisible(False)
         self.tabWidget.currentChanged.connect(
             lambda: self.legend.setVisible(self.tabWidget.currentWidget() is self.correctionToolTab))
+
+    def palette_shown(self, name):
+        """The legend shows the colours of the classes, by the names on the labels of the objects (short, so the window
+        fits a small screen); the full names in its tool tip"""
+        self.legend.setText("&nbsp;&nbsp;".join(f'<span style="color:{theme.PALETTES[name][label]}">&#9632;</span> {label}'
+                                                for label in self.category_names.values()))
+        self.legend.setToolTip("<br>".join(f'<span style="color:{theme.PALETTES[name][label]}">&#9632;</span> {label}: '
+                                           f'{category}' for category, label in self.category_names.items()))
+
+    def add_logo(self):
+        """The logo at the left end of the menu bar: some desktops (GNOME) draw no window icon in the title bar"""
+        self.logo = QLabel()
+        self.logo.setPixmap(QtGui.QIcon(str(self.icon_path)).pixmap(QSize(24, 24)))
+        self.logo.setContentsMargins(8, 2, 4, 2)
+        self.menuBar().setCornerWidget(self.logo, Qt.TopLeftCorner)
 
     def set_running(self, status):
         self.stop_flag = False
@@ -144,6 +164,7 @@ class UI(CorrectionTool):
         self.actionSave.setShortcut(QtGui.QKeySequence("Ctrl+s"))
         self.actionSave.triggered.connect(self.save_points)
         self.actionHelp.triggered.connect(self.open_help)
+        QShortcut(QtGui.QKeySequence("F1"), self, self.open_context_help)
         self.actionAbout.triggered.connect(self.show_about)
         self.work_finished.connect(self.set_finished)
 
@@ -157,6 +178,7 @@ class UI(CorrectionTool):
         self.clearButton.pressed.connect(self.clear_info)
         self.interpolationComboBox.currentTextChanged.connect(self.curve_algorithm_change)
         self.detectionComboBox.currentTextChanged.connect(self.detection_algorithm_change)
+        self.structuredBox.toggled.connect(self.structured_decoding_change)
         self.scaleComboBox.currentTextChanged.connect(self.scale_method_change)
         # correction tool tab
         self.imagesListWidget.itemDoubleClicked.connect(self.open_image)
@@ -169,14 +191,24 @@ class UI(CorrectionTool):
         self.scaleUnitComboBox.currentTextChanged.connect(self.scale_value_change)
         self.scalePixelsSpinBox.valueChanged.connect(self.scale_pixels_change)
         self.autosaveBox.stateChanged.connect(self.auto_save_change)
+        self.colourComboBox.currentTextChanged.connect(self.palette_change)
 
     def set_variables(self):
         self.setWindowIcon(QtGui.QIcon(str(self.icon_path)))
+        self.add_logo()
         self.setMouseTracking(True)
         self.curve_algorithm_change(self.interpolationComboBox.currentText())
         self.detection_algorithm_change(self.detectionComboBox.currentText())
         self.scale_method_change(self.scaleComboBox.currentText())
         self.autosaveBox.setChecked(True)
+        for name, palette in theme.PALETTES.items():  # with a sample of the colours of the main classes
+            self.colourComboBox.addItem(theme.palette_icon(palette), name)
+        self.colourComboBox.setIconSize(QSize(36, 12))
+        # closed: only the colours (the window fits a small screen); the names in the list
+        self.colourComboBox.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.colourComboBox.setMinimumContentsLength(1)
+        self.colourComboBox.setFixedWidth(68)
+        self.colourComboBox.view().setMinimumWidth(self.colourComboBox.view().sizeHintForColumn(0) + 24)
         self.update_buttons()
 
     def textbox_print_msg(self, msg):
@@ -202,12 +234,20 @@ class UI(CorrectionTool):
         self.msg_thread.msg_signal.connect(self.textbox_print_msg)
         self.msg_thread.start()
 
+    @staticmethod
+    def dialog_dir(*folders):
+        """Where a folder dialog opens: the first chosen folder of this session, else the user's Pictures folder (or
+        home), never the current directory (the folder of the program, when the app is installed)"""
+        for folder in folders:
+            if folder is not None and Path(folder).is_dir():
+                return str(folder)
+        pictures = QStandardPaths.writableLocation(QStandardPaths.PicturesLocation)
+        return pictures if pictures and Path(pictures).is_dir() else str(Path.home())
+
     def select_folder_in(self):
         """Add images paths to the list and the application widget, show selected image"""
-        path = "" if self._folder_path_in is None else self._folder_path_in
-        if path == "" and self._folder_path_out is not None:
-            path = self._folder_path_out
-        folder = QFileDialog.getExistingDirectory(self, "Choose input directory", str(path), QFileDialog.ShowDirsOnly)
+        path = self.dialog_dir(self._folder_path_in, self._folder_path_out)
+        folder = QFileDialog.getExistingDirectory(self, "Choose input directory", path, QFileDialog.ShowDirsOnly)
         if not folder:  # cancelled: keep the previous directory
             return
         if self.auto_save:
@@ -229,10 +269,8 @@ class UI(CorrectionTool):
 
     def select_folder_out(self):
         """Set output folder for the 'Inference' and 'Calculate statistics' processes"""
-        path = "" if self._folder_path_out is None else self._folder_path_out
-        if path == "" and self._folder_path_in is not None:
-            path = self._folder_path_in
-        folder = QFileDialog.getExistingDirectory(self, "Choose output directory", str(path), QFileDialog.ShowDirsOnly)
+        path = self.dialog_dir(self._folder_path_out, self._folder_path_in)
+        folder = QFileDialog.getExistingDirectory(self, "Choose output directory", path, QFileDialog.ShowDirsOnly)
         if folder:  # cancelled: keep the previous directory
             self._folder_path_out = Path(folder)
             self.resultsEdit.setText(str(self._folder_path_out))
@@ -261,8 +299,11 @@ class UI(CorrectionTool):
         self.auto_save = not self.auto_save
 
     def open_help(self):
-        self.help_window.show()
-        self.help_window.webView.setUrl(QUrl.fromLocalFile(self.help_window.pdf_dir))
+        self.help_window.open()
+
+    def open_context_help(self):
+        """F1: the page of the manual about the current bookmark"""
+        self.help_window.open("correcting" if self.tabWidget.currentWidget() is self.correctionToolTab else "quick-start")
 
     def show_about(self):
         QMessageBox.about(self, "About TarMass", (
@@ -318,6 +359,12 @@ class UI(CorrectionTool):
 
     def detection_algorithm_change(self, method):
         self.inference_model_name = self.models_names[method]
+        # only the top-down models decode heatmaps
+        self.structuredBox.setVisible(self.inference_model_name in ("yolo_hrnet", "yolo_dinov2"))
+
+    def structured_decoding_change(self, checked):
+        """Connected to the skeleton prior check box"""
+        self.structured_decoding = checked
 
     def scale_method_change(self, method):
         """Connected to the scale detection combo box"""

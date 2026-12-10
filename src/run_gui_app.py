@@ -5,11 +5,11 @@ import sys
 from collections import namedtuple
 from pathlib import Path
 
-from PyQt5.QtCore import Qt
-from PyQt5.QtWidgets import QApplication
+from PyQt5 import sip
 
 from estimate_biomass import run_inference, run_calc_mass
 from gui.main_window import UI
+from gui.splash import create_app
 from report.report import generate_report
 
 # opencv-python points Qt at its own plugins, which do not work with PyQt5 (the window would not open)
@@ -50,7 +50,7 @@ class MainWindow(UI):
         args = namedtuple("args", ["input_dir", "output_dir"])
         args_parsed = args(self._folder_path_in, self._folder_path_out)
         self.run_worker("Inference", run_inference, args_parsed, self.msg_queue, stop, self.inference_model_name,
-                        None, self.scale_method)
+                        None, self.scale_method, self.structured_decoding)
 
     def calc_mass_worker(self, stop):
         """Runs in self.mass_calc_thread"""
@@ -66,12 +66,17 @@ class MainWindow(UI):
         self.run_worker("Report generation", generate_report, args_parsed, self.icon_path, self.msg_queue, stop)
 
 
-if __name__ == "__main__":
-    QApplication.setAttribute(Qt.AA_EnableHighDpiScaling)  # sharp at the scaling of the screen
-    QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps)
-    app = QApplication(sys.argv)
+def main(splash=None):
+    """Opens the main window; the splash screen of the start (gui/splash.py), if any, closes when it is shown"""
+    app = create_app()
     window = MainWindow()
     screen = app.primaryScreen().availableGeometry()
     window.resize(min(1280, int(screen.width() * 0.95)), min(800, int(screen.height() * 0.9)))
     window.show()
-    app.exec_()
+    if splash is not None and not sip.isdeleted(splash):  # a click closes it before
+        splash.finish(window)
+    return app.exec_()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

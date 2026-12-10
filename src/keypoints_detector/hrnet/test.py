@@ -34,7 +34,7 @@ def evaluate_split(split="val", pose_model_path=None, roi_model_path=cfg.ROI_MOD
             keep = detected["scores"] >= cfg.YOLO_CONF_THRESH
             keypoints = np.zeros((len(keep), cfg.KEYPOINTS, 2), dtype=np.float32)
             keypoints[keep], _ = detector.keypoints(cv2.imread(str(path)), detected["boxes"][keep])
-            predictions.append(dict(detected, keypoints=keypoints))
+            predictions.append(dict(detected, keypoints=keypoints, labels=cfg.to_training_labels(detected["labels"])))
     return evaluate(predictions, targets, score_thresh=cfg.YOLO_CONF_THRESH, spline_method=spline_method)
 
 

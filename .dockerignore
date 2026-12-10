@@ -1,2 +1,7 @@
 **
 !/requirements.txt
+!/mkdocs.yml
+!/docs/requirements.txt
+!/docs/hooks.py
+!/docs/manual
+!/src/version.py

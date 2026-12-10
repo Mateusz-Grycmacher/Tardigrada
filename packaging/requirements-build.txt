@@ -1,0 +1,5 @@
+# Building the installed app (packaging/): the app (requirements.txt), PyInstaller and the user manual (mkdocs)
+-r ../requirements.txt
+-r ../docs/requirements.txt
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.10

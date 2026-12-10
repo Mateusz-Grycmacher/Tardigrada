@@ -24,3 +24,15 @@ def test_dataset_yaml(tmp_path, monkeypatch):
             assert max(repeats.values()) > 1  # the photos with the rare class are repeated
         else:
             assert max(repeats.values()) == 1
+
+
+def test_synthetic_scenes_only_in_train(tmp_path, monkeypatch):
+    import keypoints_detector.yolo.train as train
+    monkeypatch.setattr("tempfile.tempdir", str(tmp_path))
+    monkeypatch.setattr(train, "yolo_images", lambda n: [tmp_path / f"scene_{i}.jpg" for i in range(n)])
+    real = {s: Path(p).read_text() for s, p in yaml.safe_load(Path(train.dataset_yaml()).read_text()).items()
+            if s in ("train", "val", "test")}
+    mixed = yaml.safe_load(Path(train.dataset_yaml(synthetic=3)).read_text())
+    added = Path(mixed["train"]).read_text()
+    assert added.startswith(real["train"]) and added[len(real["train"]):].count("scene_") == 3
+    assert all(Path(mixed[s]).read_text() == real[s] for s in ("val", "test"))

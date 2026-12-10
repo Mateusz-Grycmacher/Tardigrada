@@ -5,10 +5,11 @@ import ujson
 from PyQt5 import QtGui
 from PyQt5.QtCore import QEvent, QSizeF, Qt
 from PyQt5.QtWidgets import (QMainWindow, QGraphicsScene, QGraphicsPixmapItem,
-                             QGraphicsItem, QGraphicsItemGroup, QGraphicsEllipseItem, QGraphicsRectItem,
+                             QGraphicsItem, QGraphicsItemGroup, QGraphicsRectItem,
                              QGraphicsTextItem)
-from gui.theme import CLASS_COLOURS
-from gui.utils import TardigradeItem, InstanceWindow
+from gui.theme import PALETTES
+from gui.utils import (HaloEllipseItem, HaloRectItem, InstanceWindow, LabelItem, OutlinedTextItem,
+                       TardigradeItem)
 
 SCALE_UNITS = {"nm": 0.001, "µm": 1.0, "mm": 1000.0, "cm": 10000.0}  # in µm
 
@@ -27,9 +28,10 @@ class CorrectionTool(QMainWindow):
         self.tard_num = 0
         self.memory_item = None
         self.memory_rect_pts = None
+        self.colours = PALETTES["Bright"]  # of the objects, chosen in colourComboBox
         self.point_size = 3
         self.font_size = 13
-        self.pen_size = 2
+        self.pen_size = 3
         self.view_size = None
 
     def initialize_scene(self):
@@ -37,17 +39,28 @@ class CorrectionTool(QMainWindow):
         self.pixmap = QGraphicsPixmapItem()
         self.scene.addItem(self.pixmap)
 
+    def stop_drawing(self):
+        """Ends the drawing or resizing of an object: the object stays as it is, the mouse no longer moves it"""
+        self.follow_mouse_flag = False
+        self.create_instance_flag = False
+        self.memory_item = None
+        self.memory_rect_pts = None
+        self.pixmap.setCursor(Qt.ArrowCursor)
+
     def set_scene(self, img_path):
         """
         Add an image to the 'Correction Tool' scene and draw object associated with the passed image path
         :param img_path: Path - path from which the images are downloaded
         """
+        # the objects of the previous image go with its scene: an object being drawn must not be followed any more
+        self.stop_drawing()
         self.initialize_scene()
         pixmap = QtGui.QPixmap(str(img_path))
         size = max(pixmap.width(), pixmap.height())
         # visible when the whole photo is shown, but not covering the tardigrade when zoomed
-        self.point_size, self.font_size = max(3, round(size / 450)), max(13, round(size / 130))
+        self.point_size, self.font_size = max(7, round(size / 200)), max(13, round(size / 130))
         self.create_img_objects(img_path)
+        self.memory_item = None  # set by creating the objects of the image, none of them is being drawn
         self.pixmap.setPixmap(pixmap)
         self.graphicsView.setScene(self.scene)
         if pixmap.size() != self.view_size:  # the zoom stays between photos of the same size
@@ -57,6 +70,30 @@ class CorrectionTool(QMainWindow):
         self.update_scale_pixels()
         if len(self.image_data):
             self.update_scale_value()
+
+    def palette_shown(self, name):
+        """Override this method - called with the name of the chosen palette"""
+        pass
+
+    def palette_change(self, name):
+        """Connected to the colour combo box - recolours the objects of the photo"""
+        self.colours = PALETTES[name]
+        self.palette_shown(name)
+        self.recolour_all()
+
+    def recolour_all(self):
+        """The objects of the photo in the colours of the palette"""
+        for item in self.scene.items():
+            if isinstance(item, TardigradeItem):
+                self.recolour(item.get_label(), item.get_label().toPlainText())
+            elif isinstance(item, QGraphicsRectItem) and item.data(0) and item.data(0)["label"] == "scale":
+                colour = QtGui.QColor(self.colours["scale"])
+                pen = item.pen()
+                pen.setColor(colour)
+                item.setPen(pen)
+                for child in item.childItems():
+                    child.setDefaultTextColor(colour)
+        self.update()
 
     def check_for_item(self, item_class):
         """Finds an object of the specified type in the list of selected scene items"""
@@ -79,10 +116,11 @@ class CorrectionTool(QMainWindow):
         """Connected to the 'Delete' button - deletes the selected tardigrade item and all children items"""
         # several parts of one tardigrade may be selected
         for tard_item in {item.data(1) for item in self.scene.selectedItems() if item.data(1)}:
+            if tard_item is self.memory_item:  # deleted while it was being drawn
+                self.stop_drawing()
             for pt in tard_item.get_keypoints():
                 self.scene.removeItem(pt)
-            self.scene.removeItem(tard_item.get_rectangle())
-            self.scene.removeItem(tard_item.get_label())
+            self.scene.removeItem(tard_item.get_rectangle())  # with its label (a child item)
             self.scene.removeItem(tard_item)
 
     def get_mouse_pos(self, event):
@@ -281,10 +319,9 @@ class CorrectionTool(QMainWindow):
 
         return super().eventFilter(source, event)
 
-    @staticmethod
-    def recolour(label, class_name):
-        """The colour of the new class for an object whose label was changed"""
-        colour = QtGui.QColor(CLASS_COLOURS[class_name])
+    def recolour(self, label, class_name):
+        """The colour of the class for an object whose label (or the palette) was changed"""
+        colour = QtGui.QColor(self.colours[class_name])
         label.setDefaultTextColor(colour)
         rect_item = label.parentItem()
         pen = rect_item.pen()
@@ -314,7 +351,7 @@ class CorrectionTool(QMainWindow):
         :param value: int - tardigrade number
         :return: QGraphicsRectItem - tardigrade bbox
         """
-        colour = QtGui.QColor(CLASS_COLOURS[class_name])
+        colour = QtGui.QColor(self.colours[class_name])
         rect_item, label = self.add_rect(bbox, class_name, colour=colour)
         points = [self.add_pt(pt, i, colour=colour) for i, pt in enumerate(kpts)]
         tard_item = TardigradeItem(label, rect_item, points)
@@ -330,7 +367,7 @@ class CorrectionTool(QMainWindow):
         :param bbox: tuple - (x1, y1, x2, y2) floating point bbox position
         :return: QGraphicsRectItem - scale bbox
         """
-        colour = QtGui.QColor(CLASS_COLOURS["scale"])
+        colour = QtGui.QColor(self.colours["scale"])
         rect_item, _ = self.add_rect(bbox, "scale", data=self.image_data["scale_value"], colour=colour)
         self.memory_item = rect_item
         return rect_item
@@ -376,6 +413,8 @@ class CorrectionTool(QMainWindow):
         item = self.scale_item()
         if pixels <= 0:
             if item:
+                if item is self.memory_item:  # removed while it was being drawn
+                    self.stop_drawing()
                 self.scene.removeItem(item)
             self.image_data["scale_bbox"] = []
         elif item is None:
@@ -460,7 +499,7 @@ class CorrectionTool(QMainWindow):
             elem.setBrush(brush)
             move_select_cursor(elem)
 
-        label = QGraphicsTextItem()
+        label = LabelItem() if item_type == "rect" else OutlinedTextItem()
         label.setPlainText(label_txt)
         label.setDefaultTextColor(pen_colour)
         label.setPos(position[0], position[1])
@@ -477,7 +516,7 @@ class CorrectionTool(QMainWindow):
 
         if item_type == "rect":
             x1, y1, x2, y2 = position
-            elem = QGraphicsRectItem(x1, y1, abs(x2 - x1), abs(y2 - y1))
+            elem = HaloRectItem(x1, y1, abs(x2 - x1), abs(y2 - y1))
             elem_settings()
             label.setParentItem(elem)
             return elem, label
@@ -488,7 +527,7 @@ class CorrectionTool(QMainWindow):
             x = position[0] - radius
             y = position[1] - radius
 
-            elem = QGraphicsEllipseItem(x, y, self.point_size, self.point_size)
+            elem = HaloEllipseItem(x, y, self.point_size, self.point_size)
             elem_settings()
             [item.addToGroup(el) for el in (elem, label)]
             move_select_cursor(item)

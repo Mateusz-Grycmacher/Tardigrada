@@ -1,0 +1,67 @@
+# The user manual: Markdown in docs/manual, built into build/manual (the app shows it in Help > User manual).
+#   pip install -r docs/requirements.txt
+#   mkdocs build            # build/manual; build/manual/print_page.html is the whole manual on one page (for a PDF)
+#   mkdocs serve            # preview at http://127.0.0.1:8000 while editing
+site_name: TarMass User Manual
+site_description: Tardigrade detection, measurement and biomass estimation
+docs_dir: docs/manual
+site_dir: build/manual
+use_directory_urls: false  # the pages also open from the disk (file://), in the app without a server
+hooks:
+  - docs/hooks.py  # the version of the app in the title
+
+nav:
+  - Introduction: index.md
+  - Installation: installation.md
+  - Quick start: quick-start.md
+  - Correcting the results: correcting.md
+  - Models and options: models.md
+  - Measurements: measurements.md
+  - Reference: reference.md
+  - Troubleshooting: troubleshooting.md
+  - Glossary: glossary.md
+  - License: license.md
+
+theme:
+  name: material
+  logo: images/logo.png
+  favicon: images/logo.png
+  palette:
+    - scheme: default
+      primary: teal
+      accent: teal
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - scheme: slate
+      primary: teal
+      accent: teal
+      toggle: {icon: material/weather-sunny, name: Light mode}
+  font: false  # no fonts from the internet: the manual is also read offline
+  features:
+    - navigation.footer
+    - navigation.top
+    - search.highlight
+    - toc.follow
+    - content.code.copy
+
+plugins:
+  - search
+  - offline  # search and navigation from the disk, without a server
+  - print-site:  # must be the last plugin
+      add_cover_page: false
+      add_print_site_banner: false
+      add_table_of_contents: true
+      print_page_title: TarMass User Manual
+
+extra:
+  social:  # a plain link: repo_url would make each page ask the GitHub API, also offline in the app
+    - icon: fontawesome/brands/github
+      link: https://github.com/Mateusz-Grycmacher/Tardigrada
+      name: TarMass on GitHub
+  generator: false
+
+markdown_extensions:
+  - tables
+  - attr_list  # image widths
+  - admonition
+  - toc:
+      permalink: true

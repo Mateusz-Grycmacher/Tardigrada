@@ -11,8 +11,38 @@ TEXT = "#1F2933"
 DISABLED = "#9AA7B4"
 DANGER = "#B42318"
 SUCCESS = "#15803D"
-# objects of the correction tool, by the label of the object
-CLASS_COLOURS = {"eutar_bla": "#38BDF8", "heter_ech": "#FACC15", "eutar_tra": "#F472B6", "scale": "#22C55E"}
+# colours of the objects of the correction tool, by the label of the object. Each object is drawn in its colour and in
+# black or white (halo_colour) in turn, so it is seen on any photo; the palette can be changed if the colours of the
+# photo are close to it.
+# No yellow: it disappears on the light, translucent tardigrades.
+PALETTES = {
+    "Bright": {"eutar_bla": "#2979FF", "heter_ech": "#00E5FF", "eutar_tra": "#FF00FF", "heter_aquatic": "#00E676",
+               "heter_other": "#FF9100", "eutar": "#D500F9", "heter": "#00B8D4", "scale": "#FF1744"},
+    "Neon": {"eutar_bla": "#FF1744", "heter_ech": "#76FF03", "eutar_tra": "#00E5FF", "heter_aquatic": "#FF00FF",
+             "heter_other": "#FFFFFF", "eutar": "#2979FF", "heter": "#64DD17", "scale": "#FF9100"},
+    "Deep": {"eutar_bla": "#0039CB", "heter_ech": "#C51162", "eutar_tra": "#6200EA", "heter_aquatic": "#00838F",
+             "heter_other": "#E65100", "eutar": "#AA00FF", "heter": "#B71C1C", "scale": "#1B5E20"},
+}
+CLASS_COLOURS = PALETTES["Bright"]
+
+
+def palette_icon(palette, classes=("eutar", "heter", "eutar_tra", "heter_ech"), size=12):
+    """Squares of the colours of the main classes of a palette, side by side"""
+    pixmap = QPixmap(size * len(classes) * 3 // 4, size)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    step = size * 3 // 4
+    for i, name in enumerate(classes):
+        painter.setPen(QColor(Qt.black))
+        painter.setBrush(QColor(palette[name]))
+        painter.drawRect(i * step, 0, step - 2, size - 1)
+    painter.end()
+    return QIcon(pixmap)
+
+
+def halo_colour(colour):
+    """Black around a light colour, white around a dark one"""
+    return QColor(Qt.black) if QColor(colour).lightnessF() >= 0.45 else QColor(Qt.white)
 
 
 def svg_pixmap(path, colour, size=64):
