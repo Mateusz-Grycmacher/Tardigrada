@@ -1,0 +1,29 @@
+# Release tooling only (the app itself is not a Python package). python-semantic-release reads the Conventional
+# Commits since the last tag (feat: minor, fix / perf: patch, ! or BREAKING CHANGE: major), sets the version in
+# src/version.py, writes docs/CHANGELOG.md, commits "chore: release vX.Y.Z", tags it and makes the GitHub Release.
+# It runs in .github/workflows/release.yml on every push to main.
+
+[tool.semantic_release]
+version_variables = ["src/version.py:VERSION"]
+commit_message = "chore: release v{version}"
+tag_format = "v{version}"
+major_on_zero = false
+allow_zero_version = false
+build_command = ""
+
+[tool.semantic_release.branches.main]
+match = "main"
+
+[tool.semantic_release.changelog]
+mode = "update"
+insertion_flag = "<!-- version list -->"
+exclude_commit_patterns = ['''^(docs|test|refactor|build|ci|chore|style)(\(.*\))?: ''']
+
+[tool.semantic_release.changelog.default_templates]
+changelog_file = "docs/CHANGELOG.md"
+
+[tool.semantic_release.commit_parser_options]
+parse_squash_commits = false
+
+[tool.semantic_release.remote]
+type = "github"

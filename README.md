@@ -12,7 +12,7 @@
 <img src="https://img.shields.io/badge/ONNX_Runtime-005CED?logo=onnx&logoColor=white">
 <img src="https://img.shields.io/badge/OpenCV-5C3EE8?logo=opencv&logoColor=white">
 <img src="https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white">
-<img src="https://img.shields.io/badge/version-1.1.0-blue">
+<img src="https://img.shields.io/github/v/release/Mateusz-Grycmacher/Tardigrada?label=version&color=blue">
 <img src="https://img.shields.io/github/license/Mateusz-Grycmacher/Tardigrada">
 </p>
 
@@ -168,6 +168,9 @@ The installed app is a ready product: the ONNX exports of the models run on the 
 powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 -Test   # dist\TarMass-Setup-<version>.exe
 ```
 The script builds the user manual, downloads the OCR models of the scale reading, builds `dist\TarMass` and the installer, and with `-Test` installs it, runs `tarmass-cli selftest` (models, scale reading, window, report, manual) and uninstalls it. `tarmass-cli selftest` also checks an installed copy.
+
+### Releases
+Releases are made by GitHub Actions from the commit messages ([Conventional Commits](https://www.conventionalcommits.org/), [python-semantic-release](https://python-semantic-release.readthedocs.io/), `pyproject.toml`). Every merge into `main` with a `feat:` commit releases a new minor version, with `fix:` or `perf:` a patch version, and with `feat!:` (or `BREAKING CHANGE:`) a major one; `docs:`, `test:`, `refactor:`, `build:`, `ci:`, `chore:` and `style:` release nothing. The workflow sets the version in `src/version.py`, writes `docs/CHANGELOG.md`, tags `vX.Y.Z`, makes the GitHub Release and attaches the Windows installer (built and tested at that tag), the model weights and the annotated internet photos. A pull request into `main` shows the version its merge would release and builds the installer at it. The model weights come from the GitHub Release named in `packaging/models_release.txt`; new models are published there first.
 
 ## Project structure
 

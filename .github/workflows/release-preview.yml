@@ -1,0 +1,60 @@
+# Checks of a pull request into main: the version the merge would release, and the Windows installer built and
+# tested at that version.
+name: Release preview
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  PSR_VERSION: "10.7.0"  # python-semantic-release
+
+concurrency:
+  group: release-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: "0.12.10"
+      - id: next
+        name: Next version
+        env:
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          # python-semantic-release only versions the branch named main.
+          git checkout -q -B main
+          # A failing PSR must fail the job, not look like "no release".
+          out="$(uvx --from "python-semantic-release==$PSR_VERSION" semantic-release --noop version --print)"
+          next="$(printf '%s\n' "$out" | tail -n 1)"
+          current="$(git describe --tags --abbrev=0 --match 'v[0-9]*' | sed 's/^v//')"
+          if [ -n "$next" ] && [ "$next" != "$current" ]; then
+            echo "Merging this pull request releases v$next."
+            echo "::notice::Merging this pull request releases v$next"
+            base="$next"
+          else
+            echo "No release is due (only commits that do not release: docs, test, refactor, build, ci, chore, style)."
+            base="$current"
+          fi
+          echo "version=${base}.dev0+pr${PR}" >> "$GITHUB_OUTPUT"
+
+  installer:
+    needs: preview
+    uses: ./.github/workflows/build-installer.yml
+    with:
+      version: ${{ needs.preview.outputs.version }}
+      ref: ${{ github.event.pull_request.head.sha }}
