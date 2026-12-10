@@ -377,3 +377,30 @@ def test_f1_opens_the_page_of_the_bookmark(window, monkeypatch):
     w.open_help()
     assert pages == ["quick-start", "correcting", "index"]
     w.tabWidget.setCurrentWidget(w.controlTab)
+
+
+def test_folder_dialogs_open_in_the_chosen_folder_or_the_users_folder(window, tmp_path):
+    """Never in the current directory, which is the folder of the program when the app is installed"""
+    w, _, _ = window
+    from pathlib import Path
+    assert w.dialog_dir(tmp_path, None) == str(tmp_path)
+    assert w.dialog_dir(None, tmp_path) == str(tmp_path)
+    assert w.dialog_dir(tmp_path / "removed", None) != str(tmp_path / "removed")
+    start = Path(w.dialog_dir(None, None))
+    assert start.is_dir() and start != Path.cwd()
+
+
+def test_splash_screen_before_the_main_window():
+    from gui.splash import create_app, icon_path, show_splash
+    app = create_app()
+    assert create_app() is app  # created once
+    splash = show_splash(app, "1.1.0")
+    assert splash.isVisible() and icon_path().name == "tarmass_icon.png"
+    splash.close()
+    # as in packaging/tarmass_entry.py: the app is not kept by the caller, and the splash screen must survive it
+    import gc
+    from PyQt5 import sip
+    splash = show_splash(create_app(), "1.1.0")
+    gc.collect()
+    assert not sip.isdeleted(splash) and splash.isVisible()
+    splash.close()

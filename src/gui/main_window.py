@@ -7,7 +7,7 @@ from queue import Queue
 from threading import Thread
 
 from PyQt5 import QtGui, uic
-from PyQt5.QtCore import QSize, Qt, pyqtSignal
+from PyQt5.QtCore import QSize, QStandardPaths, Qt, pyqtSignal
 from PyQt5.QtWidgets import (QApplication, QComboBox, QFileDialog, QLabel, QMessageBox, QProgressBar, QShortcut,
                              QTextEdit)
 from gui import theme
@@ -234,12 +234,20 @@ class UI(CorrectionTool):
         self.msg_thread.msg_signal.connect(self.textbox_print_msg)
         self.msg_thread.start()
 
+    @staticmethod
+    def dialog_dir(*folders):
+        """Where a folder dialog opens: the first chosen folder of this session, else the user's Pictures folder (or
+        home), never the current directory (the folder of the program, when the app is installed)"""
+        for folder in folders:
+            if folder is not None and Path(folder).is_dir():
+                return str(folder)
+        pictures = QStandardPaths.writableLocation(QStandardPaths.PicturesLocation)
+        return pictures if pictures and Path(pictures).is_dir() else str(Path.home())
+
     def select_folder_in(self):
         """Add images paths to the list and the application widget, show selected image"""
-        path = "" if self._folder_path_in is None else self._folder_path_in
-        if path == "" and self._folder_path_out is not None:
-            path = self._folder_path_out
-        folder = QFileDialog.getExistingDirectory(self, "Choose input directory", str(path), QFileDialog.ShowDirsOnly)
+        path = self.dialog_dir(self._folder_path_in, self._folder_path_out)
+        folder = QFileDialog.getExistingDirectory(self, "Choose input directory", path, QFileDialog.ShowDirsOnly)
         if not folder:  # cancelled: keep the previous directory
             return
         if self.auto_save:
@@ -261,10 +269,8 @@ class UI(CorrectionTool):
 
     def select_folder_out(self):
         """Set output folder for the 'Inference' and 'Calculate statistics' processes"""
-        path = "" if self._folder_path_out is None else self._folder_path_out
-        if path == "" and self._folder_path_in is not None:
-            path = self._folder_path_in
-        folder = QFileDialog.getExistingDirectory(self, "Choose output directory", str(path), QFileDialog.ShowDirsOnly)
+        path = self.dialog_dir(self._folder_path_out, self._folder_path_in)
+        folder = QFileDialog.getExistingDirectory(self, "Choose output directory", path, QFileDialog.ShowDirsOnly)
         if folder:  # cancelled: keep the previous directory
             self._folder_path_out = Path(folder)
             self.resultsEdit.setText(str(self._folder_path_out))

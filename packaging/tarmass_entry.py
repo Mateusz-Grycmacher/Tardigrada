@@ -15,8 +15,12 @@ def main():
     if args[:1] == ["selftest"]:
         import selftest
         return selftest.main(args[1:])
+    # the splash screen first: importing the app (PyTorch, the models) takes 10-20 s
+    from gui.splash import create_app, show_splash
+    from version import VERSION
+    splash = show_splash(create_app(), VERSION)
     import run_gui_app
-    return run_gui_app.main()
+    return run_gui_app.main(splash)
 
 
 if __name__ == "__main__":
