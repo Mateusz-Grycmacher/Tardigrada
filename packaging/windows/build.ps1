@@ -5,6 +5,8 @@
 # uninstaller removed the program and kept the user's data.
 param([switch]$Test)
 $ErrorActionPreference = "Stop"
+# Python writes UTF-8: the console of GitHub Actions is cp1252, in which progress bars (█) cannot be printed
+$env:PYTHONUTF8 = "1"
 $version = (Select-String -Path src\version.py -Pattern 'VERSION = "(.+)"').Matches[0].Groups[1].Value
 "TarMass $version"
 
@@ -19,7 +21,7 @@ if ($LASTEXITCODE -ne 0) { throw "installing the requirements failed" }
 if ($LASTEXITCODE -ne 0) { throw "mkdocs build failed" }
 
 # the models of the scale reading: EasyOCR downloads them once to %USERPROFILE%\.EasyOCR\model
-& $py -c "import easyocr; easyocr.Reader(['en'], gpu=False)"
+& $py -c "import easyocr; easyocr.Reader(['en'], gpu=False, verbose=False)"
 if ($LASTEXITCODE -ne 0) { throw "downloading the EasyOCR models failed" }
 
 & $py -m PyInstaller packaging\tarmass.spec --noconfirm --workpath build\pyinstaller --distpath dist
