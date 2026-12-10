@@ -66,7 +66,7 @@ class MainWindow(UI):
         self.run_worker("Report generation", generate_report, args_parsed, self.icon_path, self.msg_queue, stop)
 
 
-if __name__ == "__main__":
+def main():
     QApplication.setAttribute(Qt.AA_EnableHighDpiScaling)  # sharp at the scaling of the screen
     QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps)
     app = QApplication(sys.argv)
@@ -75,4 +75,8 @@ if __name__ == "__main__":
     screen = app.primaryScreen().availableGeometry()
     window.resize(min(1280, int(screen.width() * 0.95)), min(800, int(screen.height() * 0.9)))
     window.show()
-    app.exec_()
+    return app.exec_()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

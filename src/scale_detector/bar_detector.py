@@ -270,7 +270,7 @@ def detect_bars(img):
 CLASSIFIER_FEATURES = ["length_rel", "thickness_rel", "straight", "caps", "ticks", "contrast", "bar_std", "ring_std",
                        "end_ext", "edge_width", "halo", "flat", "drawn", "n_similar", "n_text", "mask_dark",
                        "mask_light", "mask_red", "mask_yellow", "mask_green", "mask_blue", "mask_magenta"]
-# the executable keeps it in models/ next to it (setup.py): the package itself is inside library.zip
+# the installed executable keeps it in models/ next to it (packaging/tarmass.spec)
 CLASSIFIER_PATH = (Path(sys.executable).parent / "models" if getattr(sys, "frozen", False)
                    else Path(__file__).resolve().parent) / "bar_classifier.json"
 CLASSIFIER_THRESHOLD = 0.8
