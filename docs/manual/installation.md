@@ -39,10 +39,9 @@ cd src
 python run_gui_app.py
 ```
 
-To build your own executable run `python3 setup.py build` in `src/`; build this manual first (`mkdocs build`, see
-`mkdocs.yml`), it is copied next to the executable. The models found at the paths below and the text recognition models
-of the scale detector are copied to the `models` folder next to the executable. On Windows an installer can be made of
-it with Inno Setup 6: `iscc installer.iss`.
+To build the Windows installer yourself run `packaging\windows\build.ps1` (PowerShell, with uv and Inno Setup 6) in the
+repository root, with the model weights below in place. The installed app contains only the ONNX exports of the models
+and runs them on the CPU; `tarmass-cli selftest` in its folder checks that all its parts work.
 
 ## Model weights
 

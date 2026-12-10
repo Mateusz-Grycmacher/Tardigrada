@@ -64,7 +64,7 @@ image ──► scale detection ──► species detection + anatomical keypoin
 - Automatic scale reading, so no manual calibration is needed
 - Interactive correction and annotation tool (PyQt5)
 - PDF reports with biomass statistics
-- Runs in Docker, or as a standalone executable (cx_Freeze, with a Windows installer); without a GPU the models run with ONNX Runtime
+- Runs in Docker, or installed on Windows (PyInstaller + Inno Setup, the ONNX models on the CPU); without a GPU the models run with ONNX Runtime
 
 ## ML engineering
 
@@ -162,15 +162,12 @@ cd src/
 ./run_gui_app.py
 ```
 
-### Build a standalone executable
-```bash
-cd src/
-python3 setup.py build   # build/exe.<platform>/TarMass, with the models in models/ next to it
+### Build the Windows installer
+The installed app is a ready product: the ONNX exports of the models run on the CPU, without the training code. It is built with PyInstaller (`packaging/tarmass.spec`) and [Inno Setup 6](https://jrsoftware.org/isinfo.php) (`packaging/windows/tarmass.iss`, installs for the current user, without administrator rights). With [uv](https://docs.astral.sh/uv/) and Inno Setup installed and `tarmass_weights.zip` unzipped in the repository root, in PowerShell:
+```powershell
+powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 -Test   # dist\TarMass-Setup-<version>.exe
 ```
-The trained models and the OCR models (`~/.EasyOCR/model`, downloaded when the app first reads a scale) have to be on the computer before the build. On Windows, [Inno Setup 6](https://jrsoftware.org/isinfo.php) then makes an installer of it (for the current user, without administrator rights):
-```bash
-iscc installer.iss       # build\TarMass-1.0.0-setup.exe
-```
+The script builds the user manual, downloads the OCR models of the scale reading, builds `dist\TarMass` and the installer, and with `-Test` installs it, runs `tarmass-cli selftest` (models, scale reading, window, report, manual) and uninstalls it. `tarmass-cli selftest` also checks an installed copy.
 
 ## Project structure
 
