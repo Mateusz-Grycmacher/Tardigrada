@@ -12,12 +12,11 @@ RUN apt-get update && \
 ENV PATH="/opt/venv/bin:$PATH"
 
 COPY requirements.txt .
-# Left out of the image: cx_Freeze (builds the executable), polars (the training plots of Ultralytics only), the
+# Left out of the image: polars (the training plots of Ultralytics only), the
 # libraries of the headless OpenCV (EasyOCR installs it, but the cv2 of opencv-python is the one used), the tests of
 # the packages and the C++ headers and test programs of torch
 RUN pip install --no-cache-dir --upgrade pip && \
-    grep -v '^cx-Freeze' requirements.txt > requirements-app.txt && \
-    pip install --no-cache-dir ${TORCH_INDEX:+--extra-index-url $TORCH_INDEX} -r requirements-app.txt && \
+    pip install --no-cache-dir ${TORCH_INDEX:+--extra-index-url $TORCH_INDEX} -r requirements.txt && \
     pip install --no-cache-dir pytest==8.3.4 && \
     pip uninstall -y polars polars-runtime-32 && \
     cd /opt/venv/lib/python3.12/site-packages && \

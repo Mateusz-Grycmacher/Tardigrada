@@ -17,21 +17,23 @@ ROI_MODEL_PATH = YOLO_MODEL_PATH
 HRNET_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/hrnet/checkpoints/hrnet_best.pth")
 # YOLO + DINOv2: the same detector, DINOv2 ViT-S/14 with a DPT neck and a heatmap head as the top-down keypoint model
 DINOV2_MODEL_PATH = str(REPO_ROOT / "src/keypoints_detector/dinov2/checkpoints/dinov2_best.pth")
-# executable built with cx_Freeze (setup.py): the models are in models/ next to it (the top-down models only as .onnx;
-# Keypoint R-CNN is not part of the app since 1.1.0, kpt_rcnn/ is kept for training and comparisons)
+# installed executable (PyInstaller, packaging/): a ready product with the ONNX exports of the models only, in models/
+# next to it, run with onnxruntime on the CPU (no training). Keypoint R-CNN is not part of the app since 1.1.0,
+# kpt_rcnn/ is kept for training and comparisons.
 FROZEN = getattr(sys, "frozen", False)
 MODELS_DIR = Path(sys.executable).parent / "models"
 if FROZEN:
-    YOLO_MODEL_PATH = ROI_MODEL_PATH = str(MODELS_DIR / "yolo26m_pose.pt")
-    HRNET_MODEL_PATH = str(MODELS_DIR / "hrnet_best.pth")
-    DINOV2_MODEL_PATH = str(MODELS_DIR / "dinov2_best.pth")
+    YOLO_MODEL_PATH = ROI_MODEL_PATH = str(MODELS_DIR / "yolo26m_pose.onnx")
+    HRNET_MODEL_PATH = str(MODELS_DIR / "hrnet_best.onnx")
+    DINOV2_MODEL_PATH = str(MODELS_DIR / "dinov2_best.onnx")
 # without a GPU the app runs the .onnx file next to the weights (export_onnx.py) with onnxruntime, when it exists
 USE_ONNX = True
 
 
 def inference_model_path(model_path):
     onnx_path = Path(model_path).with_suffix(".onnx")
-    return str(onnx_path) if USE_ONNX and DEVICE == "cpu" and onnx_path.is_file() else str(model_path)
+    use_onnx = USE_ONNX and (FROZEN or DEVICE == "cpu")
+    return str(onnx_path) if use_onnx and onnx_path.is_file() else str(model_path)
 
 
 KEYPOINTS = 7
