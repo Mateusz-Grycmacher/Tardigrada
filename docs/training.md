@@ -39,30 +39,8 @@ The models of the app are trained on `dataset_270` with the commands of the sect
    python src/keypoints_detector/split_dataset.py --force
    python -c "from keypoints_detector.yolo.train import convert_labels; convert_labels()"
    ```
-4. Train YOLO26-pose (also the detector of YOLO + HRNet), then HRNet and / or Keypoint R-CNN, choose the model on val, and look at the test split once at the end (`compare_models.py`).
-5. Export the weights to ONNX (*CPU inference with ONNX Runtime*) and copy the weights and the export to the paths of `config.py` (`YOLO_MODEL_PATH`, `HRNET_MODEL_PATH`, `RCNN_MODEL_PATH`), where the app looks for them.
-
-## Keypoint R-CNN
-The model starts from the torchvision COCO person keypoints weights (frozen BatchNorm, new box and keypoint predictors). Hyperparameters are in `src/keypoints_detector/config.py`:
-
-- images resized to `MIN_SIZE = 1024` (shorter side), anchors 16–256 px on P2–P6 with aspect ratios 0.33–3 (the objects are 23–121 px after resizing for 90 % of them); the RPN classification and regression layers are new because of the 5 anchors per location;
-- `BATCH_SIZE = 1` (the most that fits a 6 GB GPU), learning rate `LR_PER_IMAGE * BATCH_SIZE` (torchvision: 0.02 per 16 images), warm-up, steps at `MILESTONES`, 50 epochs;
-- the photos with the rare class (heter) are drawn about 2× (`REPEAT_THRESH`, the same for YOLO);
-- zoom augmentation (`keypoints_detector/zoom.py`, training only): with `KPT_RCNN_ZOOM_PROB` a window around a tardigrade and its neighbours is cut out and enlarged by the resizing, 1.5–4× (`ZOOM_RANGE`), as at a higher magnification of the microscope (it was a fixed 800 px crop, about 2.4×);
-- in the app the photo is also processed in overlapping tiles, so small tardigrades are not lost.
-
-The best checkpoint has the highest keypoint AP on val (epoch 47 of 50: keypoint AP 0.543, AP50 0.717, box mAP50 0.982). Training takes about 1.3 h (about 90 s per epoch).
-
-```bash
-cd /tarmass/src/keypoints_detector/kpt_rcnn
-mkdir -p checkpoints
-python train.py          # --resume -r_dir checkpoints/<checkpoint>.pth to continue
-python test.py           # box mAP and keypoint AP of keypoints_detector_best.pth on the test split
-```
-
-- TensorBoard logs: `kpt_rcnn/runs/board_results`
-- Loss plots: `kpt_rcnn/training_results/training_results.png`
-- Checkpoints: `kpt_rcnn/checkpoints/` (`keypoints_detector_best.pth` has the highest keypoint AP on val)
+4. Train YOLO26-pose (also the detector of the top-down models), then HRNet and / or DINOv2, choose the model on val, and look at the test split once at the end (`compare_models.py`).
+5. Export the weights to ONNX (*CPU inference with ONNX Runtime*) and copy the weights and the export to the paths of `config.py` (`YOLO_MODEL_PATH`, `HRNET_MODEL_PATH`, `DINOV2_MODEL_PATH`), where the app looks for them.
 
 ## YOLO26-pose
 YOLO26m-pose (Ultralytics 8.4), fine-tuned from the COCO-pose weights at imgsz 1280 with batch 2 (the largest that fits a 6 GB GPU). It is the YOLO model of the app and the detector of the boxes for YOLO + HRNet. YOLO labels are in `datasets/dataset_270/labels` (one `.txt` per image). `convert_labels()` in `yolo/train.py` recreates them from the COCO annotations. Besides the augmentation of Ultralytics (`yolo/params.yaml`), `ZoomPoseTrainer` enlarges a share of the train images (`YOLO_ZOOM_PROB`, also the images the mosaic adds) 1.5–4× around a tardigrade and its neighbours (`keypoints_detector/zoom.py`, `ZOOM_RANGE`); tardigrades cut by the edge keep their label if 80 % of the box is left, with the keypoints outside invisible. Val is not augmented. HRNet does not need it: each tardigrade is scaled to its 256×256 crop.
@@ -156,7 +134,7 @@ python keypoints_detector/yolo/train.py --web --synthetic 300   # also the annot
 
 ### Evaluation on the sets of issue #25
 
-`keypoints_detector/evaluate_sets.py` evaluates YOLO26 and YOLO26 + HRNet (and HRNet on the true boxes) of one or more models with the same metrics on: `val` and `test` (dataset_270 + internet photos, also each part: `270_test`, `web_test`...) and `mosaic`, an internal set that is not published (`datasets/dataset_537`; its results are not reported, as nobody else can reproduce them). Old 3-class weights are evaluated with their classes mapped to eutar / heter. Besides the metrics of `metrics.py` it gives per annotation class the recall, the tardigrades read as the other group (Eutardigrada as Heterotardigrada gives a 3 times smaller biomass) and the length, width and biomass errors with bootstrap 95 % intervals.
+`keypoints_detector/evaluate_sets.py` evaluates YOLO26 and YOLO26 + a top-down model, HRNet or DINOv2 (and the top-down model on the true boxes), of one or more models with the same metrics on: `val` and `test` (dataset_270 + internet photos, also each part: `270_test`, `web_test`...). Old 3-class weights are evaluated with their classes mapped to eutar / heter. Besides the metrics of `metrics.py` it gives per annotation class the recall, the tardigrades read as the other group (Eutardigrada as Heterotardigrada gives a 3 times smaller biomass) and the length, width and biomass errors with bootstrap 95 % intervals.
 
 ```bash
 python -m keypoints_detector.evaluate_sets --sets val 270_test web_test test -o ../results/issue25 \
@@ -165,7 +143,7 @@ python -m keypoints_detector.evaluate_sets --sets val 270_test web_test test -o 
 ```
 
 ## Evaluation metrics
-`kpt_rcnn/test.py`, `yolo/test.py` and `hrnet/test.py` (`--split test`, `-m` for an `.onnx` export) report, besides the box and keypoint AP, the same metrics for both models (`src/keypoints_detector/metrics.py`), at the score threshold of the app (`BOX_SCORE_THRESH`, `YOLO_CONF_THRESH`):
+`yolo/test.py` and `hrnet/test.py` (`--split test`, `-m` for an `.onnx` export) report, besides the box and keypoint AP, the same metrics for both approaches (`src/keypoints_detector/metrics.py`), at the score threshold of the app (`YOLO_CONF_THRESH`):
 
 - detection without classes: AP@[.5:.95] and AP50 (COCO, up to 300 detections per photo), precision, recall and F1;
 - classification of the detected objects: confusion matrix, accuracy, precision / recall / F1 per class;
@@ -182,68 +160,54 @@ Length, width and biomass are computed by `morphometry.py`, the same code as in 
 ```bash
 cd /tarmass/src/keypoints_detector
 python compare_models.py --split val                    # while choosing the models; --split test once, at the end
-python benchmark.py -n 10                               # GPU, CPU (PyTorch) and CPU (ONNX), all three approaches
+python benchmark.py -n 10                               # GPU, CPU (PyTorch) and CPU (ONNX), both approaches
 python benchmark.py --threads 4 -b cpu-onnx             # a slower computer
 ```
 
-- `compare_models.py` evaluates Keypoint R-CNN (with tiling), YOLO26-pose, YOLO26 + HRNet and HRNet on the true boxes with `metrics.py`, on the predictions of the app, and prints one table per group of tardigrades (all, sizes, crowding); `-o` saves it as Markdown and all metrics as CSV.
+- `compare_models.py` evaluates YOLO26-pose, YOLO26 + HRNet and HRNet on the true boxes with `metrics.py`, on the predictions of the app, and prints one table per group of tardigrades (all, sizes, crowding); `-o` saves it as Markdown and all metrics as CSV.
 Test split (32 photos, 630 tardigrades, 1 Dec 2026; checked once, after all models were trained and tuned on val), the app thresholds:
 
-| | Keypoint R-CNN | YOLO26-pose | YOLO26 + HRNet | HRNet, true boxes |
-|---|---|---|---|---|
-| detection recall / precision | 0.917 / 0.935 | 0.962 / 0.914 | 0.962 / 0.914 | – |
-| class accuracy | 0.998 | 0.998 | 0.998 | – |
-| PCK@0.1 | 0.810 | 0.817 | 0.862 | 0.856 |
-| length error, median | 2.2 % | 2.5 % | 1.3 % | 1.3 % |
-| width error, median / bias | 6.7 % / +7.4 % | 9.1 % / −1.8 % | 5.0 % / −0.1 % | 4.9 % / −0.1 % |
-| biomass error, median / mean | 13.6 % / 39.2 % | 17.5 % / 25.4 % | 10.6 % / 17.4 % | 10.5 % / 17.6 % |
-| biomass bias | +22.3 % | −1.5 % | +1.7 % | +2.4 % |
-| biomass error, median, small / overlapping | 25.4 % / 12.8 % | 28.0 % / 19.8 % | 15.3 % / 15.7 % | 15.0 % / 16.8 % |
-| axis reversed / mixed | 6.1 % / 22.3 % | 14.2 % / 0.8 % | 10.2 % / 3.0 % | 10.6 % / 3.3 % |
+| | YOLO26-pose | YOLO26 + HRNet | HRNet, true boxes |
+|---|---|---|---|
+| detection recall / precision | 0.962 / 0.914 | 0.962 / 0.914 | – |
+| class accuracy | 0.998 | 0.998 | – |
+| PCK@0.1 | 0.817 | 0.862 | 0.856 |
+| length error, median | 2.5 % | 1.3 % | 1.3 % |
+| width error, median / bias | 9.1 % / −1.8 % | 5.0 % / −0.1 % | 4.9 % / −0.1 % |
+| biomass error, median / mean | 17.5 % / 25.4 % | 10.6 % / 17.4 % | 10.5 % / 17.6 % |
+| biomass bias | −1.5 % | +1.7 % | +2.4 % |
+| biomass error, median, small / overlapping | 28.0 % / 19.8 % | 15.3 % / 15.7 % | 15.0 % / 16.8 % |
+| axis reversed / mixed | 14.2 % / 0.8 % | 10.2 % / 3.0 % | 10.6 % / 3.3 % |
 
-Keypoint R-CNN predicts each keypoint in a 56×56 heatmap of the box, so the three middle points of the body axis, which look alike, are often in a swapped order ("mixed"), and it places the width points too far apart (width +7.4 %, so biomass +22 %).
+Keypoint R-CNN, compared in 1.0.0 and removed in 1.1.0 (its weights are in the 1.0.0 release), predicted each keypoint in a 56×56 heatmap of the box: the three middle points of the body axis, which look alike, were often in a swapped order (22 % of the axes), the width points were too far apart (biomass bias +22 %), and with tiling it took 2 s per photo on the GPU and 32 s on the CPU.
 
 Speed on an RTX 3060 Laptop GPU and an AMD Ryzen 7 5800H (4 threads, ONNX Runtime), 10 test photos:
 
-| | Keypoint R-CNN (with tiling) | YOLO26-pose | YOLO26 + HRNet |
-|---|---|---|---|
-| GPU, s / photo (GPU memory) | 2.02 (0.9 GB) | 0.05 (0.3 GB) | 0.24 (0.7 GB) |
-| CPU, PyTorch, s / photo | 49.7 | 0.54 | 2.83 |
-| CPU, ONNX Runtime, s / photo | 31.6 | 0.73 | 2.32 |
+| | YOLO26-pose | YOLO26 + HRNet |
+|---|---|---|
+| GPU, s / photo (GPU memory) | 0.05 (0.3 GB) | 0.24 (0.7 GB) |
+| CPU, PyTorch, s / photo | 0.54 | 2.83 |
+| CPU, ONNX Runtime, s / photo | 0.73 | 2.32 |
 
-- `benchmark.py` measures each approach as the app runs it: model loading, time per photo (YOLO26 + HRNet also per stage), peak GPU memory and the memory of the process; each combination runs in its own process. `--rcnn / --yolo / --hrnet` benchmark weights from other paths than `config.py`.
+- `benchmark.py` measures each approach as the app runs it: model loading, time per photo (YOLO26 + HRNet also per stage), peak GPU memory and the memory of the process; each combination runs in its own process. `--yolo / --hrnet` benchmark weights from other paths than `config.py`.
 
 ## CPU inference with ONNX Runtime
-Without a GPU the app runs the ONNX export of the model, if it exists next to the weights (`keypoints_detector_best.onnx`, `best.onnx`), with ONNX Runtime on the physical cores (`USE_ONNX` in `config.py`). The export gives the same detections as PyTorch.
+Without a GPU the app runs the ONNX export of the model, if it exists next to the weights (`best.onnx`, `hrnet_best.onnx`, `dinov2_best.onnx`), with ONNX Runtime on the physical cores (`USE_ONNX` in `config.py`). The export gives the same detections as PyTorch.
 
 ```bash
 cd /tarmass/src/keypoints_detector
 python yolo/export_onnx.py                           # best.onnx next to best.pt
 python hrnet/export_onnx.py                          # hrnet_best.onnx next to hrnet_best.pth
-python kpt_rcnn/export_onnx.py                       # keypoints_detector_best.onnx
-python kpt_rcnn/export_onnx.py -t 0.05 -s _eval     # export for the AP in the benchmark
 python yolo/benchmark_onnx.py                        # PyTorch vs ONNX on the CPU: size, time, mAP
-python kpt_rcnn/benchmark_onnx.py --threads 4        # the same for Keypoint R-CNN (--no_tiling, -n <images>)
 ```
 
 - The YOLO export uses the image size the weights were trained with and a dynamic input, so a 4:3 photo is letterboxed with minimal padding (1280×960 at 1280) as with the `.pt` weights.
-- The Keypoint R-CNN score and NMS thresholds are fixed in the graph (saved in its metadata). The keypoint head runs on every box above the score threshold, so the app export uses `BOX_SCORE_THRESH`; a lower threshold makes it several times slower.
-- The exports are FP32: FP16 halves the file size, but on the CPU it was slower and changed the Keypoint R-CNN keypoints by a few pixels.
-- On a Ryzen 7 5800H, ONNX Runtime was about 10 % (YOLOv8m-pose) to 30 % (one Keypoint R-CNN pass) faster than PyTorch. On a slow CPU the model size matters much more: with 4 threads a 4:3 photo took about 760 ms with YOLOv8m-pose at 1280, 320 ms with YOLOv8s-pose and 120 ms with YOLOv8n-pose (YOLO26 has n/s/m/l/x sizes as well), while Keypoint R-CNN with tiling runs about 13 passes of ResNet-50 per photo.
+- The exports are FP32: FP16 halves the file size, but on the CPU it was slower and moved the keypoints by a few pixels.
+- On a Ryzen 7 5800H, ONNX Runtime was about 10 % faster than PyTorch with YOLOv8m-pose. On a slow CPU the model size matters much more: with 4 threads a 4:3 photo took about 760 ms with YOLOv8m-pose at 1280, 320 ms with YOLOv8s-pose and 120 ms with YOLOv8n-pose (YOLO26 has n/s/m/l/x sizes as well).
 
 ## Tests
 ```bash
 python -m pytest tests          # from the repository root, in the training environment
 ```
 
-The unit tests use synthetic tardigrades with known geometry (`tests/synthetic_tardigrades.py`): the evaluation metrics, the top-down crops and heatmap decoding of HRNet, the length / width / biomass calculation (including the axis order fix), the scale text parsing, the split and the oversampling of the rare class, the Keypoint R-CNN utilities and model, the ONNX sessions, the YOLO dataset lists and the labels of the synthetic scenes. Tests that need something more are skipped without it: the dataset (split, YOLO lists), EasyOCR (the whole scale reading on 3 photos) and PyQt5 with QtWebEngine (the application window, offscreen).
-
-## Hyperparameter search
-Ray Tune search over training parameters (`--search_mode training`) or inference thresholds (`--search_mode inference`):
-
-```bash
-cd /tarmass/src/keypoints_detector/kpt_rcnn
-python hyperparam_search.py --search_mode inference
-```
-
-The search space is defined in `hyperparam_search.py`. Training dependencies are in `requirements-train.txt`.
+The unit tests use synthetic tardigrades with known geometry (`tests/synthetic_tardigrades.py`): the evaluation metrics, the top-down crops and heatmap decoding of HRNet, the length / width / biomass calculation (including the axis order fix), the scale text parsing, the split and the oversampling of the rare class, the ONNX sessions, the YOLO dataset lists and the labels of the synthetic scenes. Tests that need something more are skipped without it: the dataset (split, YOLO lists), EasyOCR (the whole scale reading on 3 photos) and PyQt5 with QtWebEngine (the application window, offscreen).
