@@ -23,7 +23,7 @@ def test(split="val", model_path=cfg.YOLO_MODEL_PATH):
 
 def evaluate_split(split="val", model_path=cfg.YOLO_MODEL_PATH):
     """metrics.evaluate on a split with the predictions of the app (predict.load_model / predict): detection,
-    classification, keypoint, size and count metrics, comparable with kpt_rcnn/test.py."""
+    classification, keypoint, size and count metrics, comparable with hrnet/test.py."""
     model = load_model(str(model_path))  # the image size of the weights, as in the app
     names = [name for name in (Path(cfg.SPLITS_DIR) / f"{split}.txt").read_text().splitlines() if name]
     predictions = []

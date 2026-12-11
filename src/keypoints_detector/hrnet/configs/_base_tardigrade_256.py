@@ -16,6 +16,8 @@ param_scheduler = [
     dict(type="CosineAnnealingLR", begin=0, end=100, T_max=100, eta_min=1e-6, by_epoch=True),
 ]
 default_hooks = dict(checkpoint=dict(save_best="coco/AP", rule="greater", max_keep_ckpts=1))
+# the scalars also in TensorBoard: work_dirs/<run>/<time>/vis_data/ (all HRNet and DINOv2 configs inherit this)
+visualizer = dict(vis_backends=[dict(type="LocalVisBackend"), dict(type="TensorboardVisBackend")])
 
 # UDP: unbiased encoding / decoding, sub-pixel accurate keypoints
 codec = dict(type="UDPHeatmap", input_size=input_size, heatmap_size=(input_size[0] // 4, input_size[1] // 4),

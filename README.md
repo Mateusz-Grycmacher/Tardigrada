@@ -68,15 +68,15 @@ image ──► scale detection ──► species detection + anatomical keypoin
 
 ## ML engineering
 
-- **Keypoint approaches** trained on one shared split: Keypoint R-CNN (custom training pipeline: dataset class, data loader, augmentation, anchors matched to the object sizes, oversampling of the rare class), YOLO26m-pose, and a top-down YOLO26 + HRNet pipeline (MMPose; UDP heatmaps with DARK decoding, rotation ±180°, higher loss weight of the width points), and YOLO26 + DINOv2 (a ViT backbone and a DPT neck written for MMPose, frozen then layer-wise fine-tuning)
+- **Keypoint approaches** trained on one shared split: YOLO26m-pose (zoom augmentation, oversampling of the rare class), a top-down YOLO26 + HRNet pipeline (MMPose; UDP heatmaps with DARK decoding, rotation ±180°, higher loss weight of the width points), and YOLO26 + DINOv2 (a ViT backbone and a DPT neck written for MMPose, frozen then layer-wise fine-tuning)
 - **Synthetic training data**: tardigrades of the train split cut out with SAM 2.1, re-posed with their keypoints and pasted on procedural and real backgrounds through a simulated microscope, with the classes balanced (`src/synthetic/`)
 - **Evaluation that follows the biomass**: detection without classes, classification, keypoint error, where the width is measured along the body, and the relative error of length, width and biomass computed exactly as in the app; all of it overall, per object size and per crowding (isolated / touching / overlapping tardigrades) (`src/keypoints_detector/metrics.py`)
-- **Comparison and benchmark** of the three approaches: accuracy (`compare_models.py`) and speed / memory on the GPU and the CPU (`benchmark.py`)
+- **Comparison and benchmark** of the approaches: accuracy on several photo sets (`evaluate_sets.py`, `compare_models.py`) and speed / memory on the GPU and the CPU (`benchmark.py`, `plot_tradeoff.py`)
+- **Experiment tracking** with TensorBoard: losses, learning rate and val metrics of the YOLO, HRNet and DINOv2 runs
 - **CPU inference with ONNX Runtime**: ONNX exports of all models; the top-down crops and heatmap decoding are reimplemented in NumPy, so the app runs HRNet and DINOv2 without MMPose
-- **Hyperparameter search** with Ray Tune (`src/keypoints_detector/kpt_rcnn/hyperparam_search.py`)
-- **Experiment tracking** with TensorBoard
 - **Datasets** published as GitHub releases: `dataset_270` under CC BY 4.0 (photos by Jakub Buda and Krzysztof Zawierucha, [v1.0.0](https://github.com/Mateusz-Grycmacher/Tardigrada/releases/tag/v1.0.0)) and the annotated internet photos, each photo with its author and licence (v1.1.0)
-- Exploratory data analysis notebook (`kpt_rcnn/EDA.ipynb`)
+- **Releases** with semantic-release from Conventional Commits; the Windows installer is built and tested in GitHub Actions
+- Exploratory data analysis notebook (`src/keypoints_detector/EDA.ipynb`)
 
 ## Results
 
@@ -178,18 +178,26 @@ Releases are made by GitHub Actions from the commit messages ([Conventional Comm
 src/
 ├── gui/                 PyQt5 application and correction tool
 ├── keypoints_detector/
-│   ├── kpt_rcnn/        Keypoint R-CNN training, evaluation, ONNX export
 │   ├── yolo/            YOLO26-pose training, evaluation, ONNX export
 │   ├── hrnet/           HRNet (MMPose) configs, training, top-down inference, ONNX export
 │   ├── dinov2/          DINOv2 ViT backbone and DPT neck for MMPose (configs in hrnet/configs)
+│   ├── open_dataset/    internet photos: download, pre-annotation, COCO, release package
 │   ├── splits/          the shared train / val / test split
 │   ├── metrics.py       evaluation shared by all models
 │   ├── morphometry.py   length, width and biomass from the keypoints (app and evaluation)
-│   ├── compare_models.py  accuracy of the three approaches (one table per group of tardigrades)
-│   └── benchmark.py     speed and memory of the three approaches (GPU, CPU, ONNX)
+│   ├── evaluate_sets.py   accuracy of the approaches on several photo sets
+│   ├── compare_models.py  accuracy per group of tardigrades on one split
+│   ├── benchmark.py     speed and memory of the approaches (GPU, CPU, ONNX)
+│   └── EDA.ipynb        exploratory data analysis
+├── synthetic/           synthetic training scenes and scale bars
 ├── scale_detector/      scale-bar detection and OCR
 ├── report/              PDF report generation
+├── selftest.py          self-test of an installed copy (tarmass-cli selftest)
 └── estimate_biomass.py  geometry and biomass calculation
+tests/                   unit tests (pytest)
+packaging/               PyInstaller spec and the Windows installer (Inno Setup)
+.github/workflows/       releases and the installer build (GitHub Actions)
+docs/                    user manual (mkdocs), training, changelog
 ```
 
 ## License

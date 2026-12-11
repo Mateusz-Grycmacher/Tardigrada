@@ -19,8 +19,9 @@ scale bar of the microscope with its value, or the scale has to be entered by ha
    biomass about three times as much.
 6. Back in **Analysis**, click **2. Measure**. The results folder gets `results.csv` with the length, width and biomass of
    every tardigrade.
-7. Click **3. Create report**. The `report` folder in the results folder has `BiomassReport.pdf` and the photos with the
-   results.
+7. Click **3. Create report**. The `report` folder in the results folder has `BiomassReport.pdf`, the photos with the
+   results and `summary_per_photo.csv`. Check the warnings at the top of the PDF: a photo without a scale bar is not
+   measured and not in the totals.
 
 **Stop** ends the running step; **Clear log** clears the log. The progress of the step is shown at the bottom of the
 window.

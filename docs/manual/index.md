@@ -14,7 +14,8 @@ be checked and corrected before the biomass is calculated.
 2. **Correct** (optional, recommended): check the results in the *Correction* bookmark, move the keypoints, fix the
    classes and the scale, add the missed tardigrades.
 3. **Measure**: the length, width and biomass of every tardigrade are calculated (`results.csv`).
-4. **Create report**: a PDF report with the totals, the histograms and the photos with the results.
+4. **Create report**: a PDF report with the totals, per group and per photo, the histograms and the photos with
+   the results.
 
 ## Where to start
 

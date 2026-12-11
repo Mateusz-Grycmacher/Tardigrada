@@ -7,7 +7,7 @@ batch: 2  # the largest that fits a 6 GB GPU at imgsz 1280 (ultralytics accumula
 imgsz: 1280  # objects are small (median ~28 px at 640)
 exist_ok: True
 cos_lr: True
-# augmentation: mild colour changes, as in Keypoint R-CNN (the darkness separates eutar_bla from eutar_tra)
+# augmentation: mild colour changes (the darkness separates eutar_bla from eutar_tra)
 hsv_h: 0.01
 hsv_s: 0.3
 hsv_v: 0.2

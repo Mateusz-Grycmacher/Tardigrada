@@ -1,5 +1,5 @@
-"""ONNX helpers shared by the YOLO and Keypoint R-CNN exports: graph simplification and onnxruntime CPU
-sessions."""
+"""ONNX helpers of the YOLO export and of the ONNX models of the app (YOLO, HRNet, DINOv2): graph simplification
+and onnxruntime CPU sessions."""
 import os
 
 import onnxruntime as ort

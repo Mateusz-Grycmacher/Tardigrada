@@ -55,6 +55,7 @@ The objects of one photo, written by *Detect tardigrades* and changed by the *Co
 | `path` | The photo. |
 | `scale_value` | The real length of the scale bar, µm (0: no scale). |
 | `scale_bbox` | The rectangle of the scale bar, `[x1, y1, x2, y2]` in pixels (empty: no scale). |
+| `inference` | How the photo was processed: the TarMass version, the model, the skeleton prior and the scale reading (shown in the report). |
 | `annotations` | The tardigrades, each with the fields below. |
 | `label` | The class: 1 Eutardigrada black, 2 Heterotardigrada Echiniscus, 3 Eutardigrada translucent, 4 Heterotardigrada aquatic, 5 Heterotardigrada other, 6 Eutardigrada, 7 Heterotardigrada. |
 | `bbox` | The rectangle, `[x1, y1, x2, y2]` in pixels. |
@@ -71,17 +72,30 @@ One row per tardigrade, written by *Measure*.
 | `img_path` | The photo. |
 | `id` | The number of the tardigrade in the `json` file of the photo (from 0). |
 | `class` | The class (`eutar…` or `heter…`). |
+| `group` | `eutar` (Eutardigrada) or `heter` (Heterotardigrada): sets the biomass equation. |
 | `length` | Length, µm. |
 | `width` | Width, µm. |
 | `biomass` | Biomass, µg. |
+| `score` | The confidence of the model, 0–1 (empty for a tardigrade added in *Correction*). |
+| `suspect` | `True` when the skeleton breaks the usual geometry (see the `json` file). |
+| `um_per_px` | µm per pixel of the photo, from its scale bar. |
+| `spline` | The curve fitted through the body keypoints (*quadratic*, *cubic* or *slinear*). |
 | `fitted_points` | The points of the fitted body curve, in pixels. |
 
-Tardigrades whose length or width cannot be calculated (e.g. both width points in one place) have no row.
+Tardigrades whose length or width cannot be calculated (e.g. both width points in one place) have no row; neither have
+the tardigrades of a photo without a scale bar.
 
 ### `report/`
 
-- `BiomassReport.pdf`: the folder, the number of photos and tardigrades, the total biomass, the mean and standard
-  deviation of the biomass, length and width, the number of tardigrades of each class and the histograms of the
-  biomass, length and width.
-- `images/<photo>_results.jpg`: every photo with the measured body curves, widths and its totals.
-- `plots/`: the plots of the report.
+- `BiomassReport.pdf`:
+  - the date, the TarMass version and the settings (model, skeleton prior, scale reading, body curve);
+  - the number of photos and tardigrades, the total biomass and the median biomass of a tardigrade;
+  - warnings: the photos without a scale bar (not measured, not in the totals), the detected tardigrades that could
+    not be measured, the skeletons to check;
+  - per group (Eutardigrada, Heterotardigrada): the number, the total biomass and the median and quartiles of the
+    length, width and biomass, with their histograms;
+  - per photo: the scale, µm per pixel, the measured and detected tardigrades, the biomass;
+  - the photos with the results, and the method (equations and density).
+- `images/<photo>_results.jpg`: every photo at full size, each tardigrade with its number (its `id` + 1 in
+  `results.csv`), body curve, width and biomass, the scale bar and a panel with the totals of the photo.
+- `summary_per_photo.csv`: the table per photo of the report.

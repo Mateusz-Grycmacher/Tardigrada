@@ -1,6 +1,6 @@
-"""Speed and memory of the three keypoint approaches, as the app runs them (the accuracy: compare_models.py):
-Keypoint R-CNN (with tiling), YOLO26-pose and YOLO26 + HRNet, on the GPU (PyTorch), on the CPU with PyTorch and on
-the CPU with ONNX Runtime (the ONNX exports next to the weights). Each combination runs in its own process, so the
+"""Speed and memory of the keypoint approaches, as the app runs them (the accuracy: compare_models.py,
+evaluate_sets.py): YOLO26-pose and YOLO26 + a top-down keypoint model (HRNet, or DINOv2 given as --hrnet), on the GPU
+(PyTorch), on the CPU with PyTorch and on the CPU with ONNX Runtime (the ONNX exports next to the weights). Each combination runs in its own process, so the
 memory of one does not count for the next.
 
     python benchmark.py                               # all approaches and backends, 10 test photos
@@ -18,7 +18,7 @@ import sys
 from argparse import SUPPRESS, ArgumentParser
 from pathlib import Path
 
-APPROACHES = {"kpt_rcnn": "Keypoint R-CNN", "yolo": "YOLO26-pose", "yolo_hrnet": "YOLO26 + HRNet"}
+APPROACHES = {"yolo": "YOLO26-pose", "yolo_hrnet": "YOLO26 + HRNet"}
 BACKENDS = ("gpu", "cpu-torch", "cpu-onnx")
 
 
@@ -33,7 +33,7 @@ def run_single(approach, backend, images, threads, model_paths=None):
 
     import keypoints_detector.config as cfg
     cfg.USE_ONNX = backend == "cpu-onnx"
-    for key, attr in (("rcnn", "RCNN_MODEL_PATH"), ("yolo", "YOLO_MODEL_PATH"), ("hrnet", "HRNET_MODEL_PATH")):
+    for key, attr in (("yolo", "YOLO_MODEL_PATH"), ("hrnet", "HRNET_MODEL_PATH")):
         if (model_paths or {}).get(key):
             setattr(cfg, attr, model_paths[key])
     if (model_paths or {}).get("yolo"):
@@ -45,8 +45,7 @@ def run_single(approach, backend, images, threads, model_paths=None):
 
     names = [n for n in (Path(cfg.SPLITS_DIR) / "test.txt").read_text().splitlines() if n][:images]
     photos = [cv2.imread(str(Path(cfg.IMAGES_PATH) / name)) for name in names]
-    paths = {"kpt_rcnn": [cfg.inference_model_path(cfg.RCNN_MODEL_PATH)],
-             "yolo": [cfg.inference_model_path(cfg.YOLO_MODEL_PATH)],
+    paths = {"yolo": [cfg.inference_model_path(cfg.YOLO_MODEL_PATH)],
              "yolo_hrnet": [cfg.inference_model_path(cfg.ROI_MODEL_PATH), cfg.inference_model_path(cfg.HRNET_MODEL_PATH)]}
     if backend == "cpu-onnx" and not all(p.endswith(".onnx") for p in paths[approach]):
         return {"error": "no ONNX export (export_onnx.py)"}
@@ -56,11 +55,7 @@ def run_single(approach, backend, images, threads, model_paths=None):
 
     start = perf_counter()
     stages = None
-    if approach == "kpt_rcnn":
-        from keypoints_detector.kpt_rcnn.model import KeypointDetector
-        model = KeypointDetector(model_path=paths[approach][0], tiling=True)
-        run = lambda img: model(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))  # noqa: E731 (trained on RGB)
-    elif approach == "yolo":
+    if approach == "yolo":
         from keypoints_detector.yolo.predict import load_model, predict
         model = load_model(paths[approach][0])
         run = lambda img: predict(model, img)  # noqa: E731
@@ -109,7 +104,7 @@ def run_single(approach, backend, images, threads, model_paths=None):
 
 
 def benchmark(approaches=tuple(APPROACHES), backends=BACKENDS, images=10, threads=None, out=None, model_paths=None):
-    """model_paths: {"rcnn" / "yolo" / "hrnet": .pth / .pt path} instead of the paths in config.py (the ONNX
+    """model_paths: {"yolo" / "hrnet": .pt / .pth path} instead of the paths in config.py (the ONNX
     exports are looked up next to them)."""
     results = {}
     for approach in approaches:
@@ -161,12 +156,11 @@ if __name__ == "__main__":
     parser.add_argument("-n", "--images", type=int, default=10, help="test photos (one more for the warm-up)")
     parser.add_argument("--threads", type=int, default=None, help="CPU threads (default: the physical cores)")
     parser.add_argument("-o", "--out", default=None, help="directory for the Markdown table and the JSON")
-    parser.add_argument("--rcnn", default=None, help="Keypoint R-CNN .pth (default: config.py)")
     parser.add_argument("--yolo", default=None, help="YOLO26-pose .pt, also the detector of YOLO + HRNet")
     parser.add_argument("--hrnet", default=None, help="HRNet .pth with its .py (default: config.py)")
     parser.add_argument("--single", nargs=2, metavar=("APPROACH", "BACKEND"), help=SUPPRESS)  # internal: one combination in a subprocess
     args = parser.parse_args()
-    model_paths = {"rcnn": args.rcnn, "yolo": args.yolo, "hrnet": args.hrnet}
+    model_paths = {"yolo": args.yolo, "hrnet": args.hrnet}
     if args.single:
         print("RESULT " + json.dumps(run_single(*args.single, args.images, args.threads, model_paths)))
     else:

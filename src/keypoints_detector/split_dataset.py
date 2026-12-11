@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Train/val/test split shared by Keypoint R-CNN and YOLO, saved in splits/{train,val,test}.txt.
+"""Train/val/test split shared by all keypoint models, saved in splits/{train,val,test}.txt.
 
 Mosaics only go to train. Photos from one series
 (e.g. Black_001..023) stay in the same split, except the series with heter_ech, which is too rare to give away whole.

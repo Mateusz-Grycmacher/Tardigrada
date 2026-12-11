@@ -7,6 +7,7 @@ import numpy as np
 import yaml
 from ultralytics import YOLO
 from ultralytics.models.yolo.pose import PoseTrainer
+from ultralytics.utils.callbacks.tensorboard import callbacks as tensorboard_callbacks
 from ultralytics.utils.instance import Instances
 
 import keypoints_detector.config as cfg
@@ -44,7 +45,7 @@ def dataset_yaml(synthetic=0, web_photos=False):
                  and not (split == "train" and name in excluded)]
         repeats = [1] * len(names)
         if split == "train" and cfg.REPEAT_THRESH > 0:
-            # oversample the images with rare classes, as the WeightedRandomSampler of Keypoint R-CNN
+            # oversample the images with rare classes (repeat factor sampling)
             repeats = [round(r) for r in repeat_factors(names)]
         split_file = Path(tempfile.gettempdir()) / f"tardi-pose-{split}.txt"
         lines = [f"{Path(cfg.IMAGES_PATH) / name}\n" * n for name, n in zip(names, repeats)]
@@ -105,6 +106,9 @@ def run_name(synthetic=0, web_photos=False):
 def train(model_name="yolo26m-pose", name=None, synthetic=0, web_photos=False, **overrides):
     """YOLO26m-pose (COCO-pose weights): the YOLO model of the app and the detector of the boxes for HRNet."""
     model = YOLO(f"{model_name}.yaml").load(f"{model_name}.pt")
+    # TensorBoard logs in runs/<name>/, without changing the global Ultralytics settings (tensorboard=False)
+    for event, callback in tensorboard_callbacks.items():
+        model.add_callback(event, callback)
 
     return model.train(
         data=dataset_yaml(synthetic, web_photos),
