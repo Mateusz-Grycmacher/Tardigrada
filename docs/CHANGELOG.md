@@ -5,6 +5,15 @@ their [GitHub releases](https://github.com/Mateusz-Grycmacher/Tardigrada/release
 
 <!-- version list -->
 
+## v1.2.0 (2026-12-11)
+
+### Features
+
+- **report**: Totals per group and per photo, warnings, numbered tardigrades and the method in the
+  report
+  ([`cc3755e`](https://github.com/Mateusz-Grycmacher/Tardigrada/commit/cc3755ef08326eb934dabf002be0239db2a7c35a))
+
+
 ## v1.1.0 (2026-12-10)
 
 ### Bug Fixes
