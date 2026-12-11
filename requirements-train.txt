@@ -10,6 +10,7 @@ scikit-learn==1.9.1  # scale bar classifier
 pycocotools==2.0.8
 pyarrow==18.1.0  # newer versions need numpy 2
 matplotlib==3.9.2
+tensorboard==2.18.0  # training logs of YOLO, HRNet and DINOv2
 # YOLO + HRNet (src/keypoints_detector/hrnet): MMPose 1.3.2 in the same environment. mmcv has no wheels for
 # torch 2.5, so it is built from source with its C++ ops (no CUDA ops, which the top-down models don't use):
 #   uv pip install setuptools==75.8.0 ninja==1.11.1.3 cython==3.3.2 wheel

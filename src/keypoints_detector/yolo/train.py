@@ -7,6 +7,7 @@ import numpy as np
 import yaml
 from ultralytics import YOLO
 from ultralytics.models.yolo.pose import PoseTrainer
+from ultralytics.utils.callbacks.tensorboard import callbacks as tensorboard_callbacks
 from ultralytics.utils.instance import Instances
 
 import keypoints_detector.config as cfg
@@ -105,6 +106,9 @@ def run_name(synthetic=0, web_photos=False):
 def train(model_name="yolo26m-pose", name=None, synthetic=0, web_photos=False, **overrides):
     """YOLO26m-pose (COCO-pose weights): the YOLO model of the app and the detector of the boxes for HRNet."""
     model = YOLO(f"{model_name}.yaml").load(f"{model_name}.pt")
+    # TensorBoard logs in runs/<name>/, without changing the global Ultralytics settings (tensorboard=False)
+    for event, callback in tensorboard_callbacks.items():
+        model.add_callback(event, callback)
 
     return model.train(
         data=dataset_yaml(synthetic, web_photos),

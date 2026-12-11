@@ -210,3 +210,22 @@ def test_nan_loss_stops_the_run():
         hook.after_train_iter(runner, i, outputs={"loss": torch.tensor(loss)})  # never 3 in a row
     with pytest.raises(RuntimeError):
         hook.after_train_iter(runner, 6, outputs={"loss": torch.tensor(float("inf"))})
+
+
+@pytest.mark.parametrize("config_name", ["td-hm_hrnet-w32_tardigrade-256x256",
+                                         "td-hm_dinov2-s14reg-dpt_tardigrade-448x448"])
+def test_training_logs_to_tensorboard(config_name):
+    from mmengine.config import Config
+    cfg = Config.fromfile(str(CONFIGS / f"{config_name}.py"))
+    backends = [backend["type"] for backend in cfg.visualizer.vis_backends]
+    assert backends == ["LocalVisBackend", "TensorboardVisBackend"]
+    assert cfg.visualizer.type == "PoseLocalVisualizer"
+
+
+def test_tensorboard_writes_logs(tmp_path):
+    # Ultralytics switches its TensorBoard callbacks off under pytest, so only the writer they use is checked here
+    from torch.utils.tensorboard import SummaryWriter
+    writer = SummaryWriter(str(tmp_path))
+    writer.add_scalar("loss", 1.0, 0)
+    writer.close()
+    assert list(tmp_path.glob("events.out.tfevents.*"))
