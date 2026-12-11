@@ -23,12 +23,13 @@ def test_annotation_classes_keep_their_numbers():
 
 
 def test_labels_of_old_and_new_models():
-    # the old 3-class weights keep their finer classes in the app, the new ones give eutar / heter
-    assert cfg.to_annotation_labels([1, 2, 3], cfg.model_class_names(4)).tolist() == [1, 2, 3]
-    assert [cfg.ANNOTATION_CLASSES[i] for i in cfg.to_annotation_labels([1, 2], cfg.model_class_names(3))] == \
+    # the 3-class weights of 1.0.0 keep their finer classes in the app, the new ones give eutar / heter
+    old = ['__background__', 'eutar_bla', 'heter_ech', 'eutar_tra']
+    assert cfg.to_annotation_labels([1, 2, 3], old).tolist() == [1, 2, 3]
+    assert [cfg.ANNOTATION_CLASSES[i] for i in cfg.to_annotation_labels([1, 2], cfg.INSTANCE_CATEGORY_NAMES)] == \
            ["eutar", "heter"]
     # both evaluated as eutar / heter
-    assert cfg.to_training_labels([1, 2, 3], cfg.LEGACY_MODEL_CLASSES).tolist() == [1, 2, 1]
+    assert cfg.to_training_labels([1, 2, 3], old).tolist() == [1, 2, 1]
     assert cfg.to_training_labels([1, 2, 3, 4, 5, 6, 7]).tolist() == [1, 2, 1, 2, 2, 1, 2]
 
 

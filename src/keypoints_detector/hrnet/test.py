@@ -1,4 +1,4 @@
-"""Evaluation of YOLO + HRNet with metrics.py, comparable with yolo/test.py and kpt_rcnn/test.py.
+"""Evaluation of YOLO + HRNet with metrics.py, comparable with yolo/test.py.
 
     python test.py --split val --boxes gt     # keypoints on the true boxes: the quality of the keypoint model alone
     python test.py --split test --boxes roi   # the whole pipeline: boxes and classes from the ROI detector

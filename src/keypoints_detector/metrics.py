@@ -1,4 +1,4 @@
-"""Model-agnostic evaluation of the keypoint models (Keypoint R-CNN, YOLO, YOLO + HRNet), split into what can go
+"""Model-agnostic evaluation of the keypoint models (YOLO, YOLO + HRNet, YOLO + DINOv2), split into what can go
 wrong separately: detection (class-agnostic), classification of the detected objects, keypoint localisation
 (including where the width is measured), the body size and biomass computed from the keypoints exactly as the app
 does (morphometry.py), and the number of objects per image; for all objects and per object size and crowding.

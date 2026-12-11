@@ -44,7 +44,7 @@ def dataset_yaml(synthetic=0, web_photos=False):
                  and not (split == "train" and name in excluded)]
         repeats = [1] * len(names)
         if split == "train" and cfg.REPEAT_THRESH > 0:
-            # oversample the images with rare classes, as the WeightedRandomSampler of Keypoint R-CNN
+            # oversample the images with rare classes (repeat factor sampling)
             repeats = [round(r) for r in repeat_factors(names)]
         split_file = Path(tempfile.gettempdir()) / f"tardi-pose-{split}.txt"
         lines = [f"{Path(cfg.IMAGES_PATH) / name}\n" * n for name, n in zip(names, repeats)]

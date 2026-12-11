@@ -1,7 +1,6 @@
 """Zoom augmentation of the training photos: a closer look at one tardigrade and its neighbours, as at a higher
 magnification of the microscope (many photos of other microscopes show the tardigrades much larger than dataset_270).
-Used during training only: by the data loader of Keypoint R-CNN (kpt_rcnn/dataset.py) and by the YOLO dataset
-(yolo/train.py). HRNet does not need it, each tardigrade is scaled to its 256 x 256 crop anyway."""
+Used during training only, by the YOLO dataset (yolo/train.py). HRNet does not need it, each tardigrade is scaled to its 256 x 256 crop anyway."""
 import cv2
 import numpy as np
 

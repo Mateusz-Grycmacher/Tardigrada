@@ -61,9 +61,9 @@ datas = [
 
 EXCLUDES = [
     # training, evaluation, export and data generation
-    "mmpose", "mmcv", "mmengine", "mmdet", "ray", "tensorboard", "albumentations", "torchmetrics",
+    "mmpose", "mmcv", "mmengine", "mmdet", "tensorboard",
     "onnx", "onnxslim", "onnxruntime.quantization", "onnxruntime.tools", "onnxruntime.transformers",
-    "pycocotools", "synthetic", "keypoints_detector.open_dataset", "keypoints_detector.kpt_rcnn",
+    "pycocotools", "synthetic", "keypoints_detector.open_dataset",
     "keypoints_detector.dinov2", "keypoints_detector.hrnet.train", "keypoints_detector.yolo.train",
     "keypoints_detector.evaluate_sets", "keypoints_detector.benchmark", "keypoints_detector.plot_tradeoff",
     "scale_detector.train_classifier", "scale_detector.collect_candidates", "scale_detector.scan_images",
