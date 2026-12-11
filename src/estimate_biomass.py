@@ -189,7 +189,7 @@ def run_inference(args, queue, stop, model_name="yolo_hrnet", image_scale=None, 
 
 def run_calc_mass(args, queue, stop, curve_fit_algorithm="quadratic"):
     json_paths = list(args.output_dir.glob(f"*.json"))
-    df = pd.DataFrame()
+    frames = []
 
     for i, json_path in enumerate(json_paths, start=1):
         if stop():
@@ -216,9 +216,12 @@ def run_calc_mass(args, queue, stop, curve_fit_algorithm="quadratic"):
         predicted["keypoints"] = np.round(predicted["keypoints"], 0)
         results_df, lengths_points = calculate_mass(predicted, image_scale, str(img_path),
                                                     curve_fit_algorithm, queue)
-        df = pd.concat([df, results_df])
+        frames.append(results_df)
         queue.put(f"[{i}/{len(json_paths)}] Mass calculated: {str(img_path)}\n")
 
+    # photos without tardigrades give empty frames, which pandas does not want in a concat (FutureWarning)
+    filled = [frame for frame in frames if not frame.empty]
+    df = pd.concat(filled) if filled else (frames[0] if frames else pd.DataFrame())
     df.to_csv(args.output_dir / "results.csv", index=False)
 
     if not stop():

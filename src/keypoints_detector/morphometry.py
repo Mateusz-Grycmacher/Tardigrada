@@ -44,6 +44,8 @@ def spline_points(points, keypoints_num=cfg.KEYPOINTS, method="quadratic", num_p
     at the same place)."""
     length_pts = order_axis_points(np.asarray(points, dtype=np.float64)[: keypoints_num - 2, :2])
     distance = np.cumsum(np.sqrt(np.sum(np.diff(length_pts, axis=0) ** 2, axis=1)))
+    if not distance[-1] > 0:
+        raise ValueError("the body axis keypoints are all at one place")
     distance = np.insert(distance, 0, 0) / distance[-1]
     interpolator = interp1d(distance, length_pts, kind=method, axis=0)
     return interpolator(np.linspace(0, 1, num_pts_inter))
