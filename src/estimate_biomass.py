@@ -17,6 +17,7 @@ from keypoints_detector.hrnet.predict import TopDownKeypointDetector, default_po
     predict as predict_yolo_hrnet
 from keypoints_detector.yolo.predict import load_model as load_yolo, predict as predict_yolo
 from scale_detector.scale_detector import read_scale
+from version import VERSION
 
 
 def parse_args():
@@ -73,9 +74,14 @@ def calculate_mass(predicted, scale, img_path, curve_fit_algorithm="quadratic", 
                 "id": i,
                 "img_path": img_path,
                 "class": class_name,
+                "group": cfg.training_class(class_name),
                 "length": length,
                 "width": width,
                 "biomass": mass,
+                "score": float(predicted["scores"][i]) if "scores" in predicted else np.nan,
+                "suspect": bool(predicted["suspect"][i]) if "suspect" in predicted else False,
+                "um_per_px": scale_ratio,
+                "spline": curve_fit_algorithm,
                 "fitted_points": length_pts.tolist()
             }
 
@@ -162,6 +168,10 @@ def run_inference(args, queue, stop, model_name="yolo_hrnet", image_scale=None, 
                 "path": str(img_path),
                 "scale_bbox": scale["bbox"],
                 "scale_value": scale["um"],
+                # how the photo was processed, for the report
+                "inference": {"version": VERSION, "model": model_name,
+                              "skeleton_prior": structured if model_name in TOP_DOWN else None,
+                              "scale_method": "given" if image_scale is not None else scale_method},
                 "annotations": []
             }
 
@@ -206,12 +216,14 @@ def run_calc_mass(args, queue, stop, curve_fit_algorithm="quadratic"):
             "um": annotation_dict.get("scale_value") or 0.0,
             "bbox": annotation_dict.get("scale_bbox") or []
         }
-        predicted = {"keypoints": [], "bboxes": [], "labels": []}
+        predicted = {"keypoints": [], "bboxes": [], "labels": [], "scores": [], "suspect": []}
 
         for annot in annotation_dict["annotations"]:
             predicted["keypoints"].append(annot["keypoints"])
             predicted["bboxes"].append(annot["bbox"])
             predicted["labels"].append(annot["label"])
+            predicted["scores"].append(annot.get("score", np.nan))  # nan: added by hand in the correction tool
+            predicted["suspect"].append(annot.get("suspect", False))
 
         predicted["keypoints"] = np.round(predicted["keypoints"], 0)
         results_df, lengths_points = calculate_mass(predicted, image_scale, str(img_path),

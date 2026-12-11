@@ -92,8 +92,10 @@ def check_report():
     figure.savefig(png, format="png")
     pdf = fpdf.FPDF()
     pdf.add_page()
-    pdf.add_font("DejaVuSerif", fname=str(Path(matplotlib.get_data_path()) / "fonts/ttf/DejaVuSerif.ttf"))
-    pdf.set_font("DejaVuSerif", size=10)
+    fonts = Path(matplotlib.get_data_path()) / "fonts/ttf"
+    pdf.add_font("DejaVu", "", str(fonts / "DejaVuSans.ttf"))
+    pdf.add_font("DejaVu", "B", str(fonts / "DejaVuSans-Bold.ttf"))
+    pdf.set_font("DejaVu", "B", size=10)
     pdf.cell(text="TarMass selftest, 10 µm")
     pdf.image(png, w=60)
     return f"fpdf2 {fpdf.FPDF_VERSION}, {len(bytes(pdf.output()))} B"
